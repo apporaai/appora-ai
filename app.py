@@ -418,7 +418,7 @@ def render_insufficient_credits(error):
             "multiple top-ups/plans combine karne honge."
         )
     st.caption(
-        "Checkout is Staging interface mein abhi disabled hai. Customer ko purchase se pehle "
+        "Production customer checkout abhi enabled nahi hai. Customer ko purchase se pehle "
         "Billing & Credits section mein current balance refresh karna chahiye."
     )
 
