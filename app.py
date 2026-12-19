@@ -11,12 +11,15 @@ import hashlib
 import hmac
 import requests
 import time
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from collections import Counter
 from ai_pricing import price_usage
 
 ADMIN_EMAIL = "mahenderdeshwalia@gmail.com"
+# Fail closed: the Production branch hides all Staging-only payment/test controls by default.
+APPORA_ENV = str(os.getenv("APPORA_ENV", "production")).strip().lower()
 
 st.set_page_config(
     page_title="APPORA AI | AI App Builder for Small Businesses in India",
@@ -92,10 +95,16 @@ with st.expander("Yearly subscriptions", expanded=False):
     | Business | ₹4,999 | 16,000 |
     """)
 
-st.info(
-    "Yeh APPORA AI ke approved launch prices hain. Customer payment checkout "
-    "is Staging interface mein abhi enabled nahi hai; abhi yahan payment na karein."
-)
+if APPORA_ENV == "staging":
+    st.info(
+        "Yeh APPORA AI ke approved launch prices hain. Customer payment checkout "
+        "is Staging interface mein abhi enabled nahi hai; abhi yahan payment na karein."
+    )
+else:
+    st.info(
+        "Production customer payment checkout abhi enabled nahi hai. Payment activation "
+        "aur Live transaction testing complete hone tak yahan payment na karein."
+    )
 
 
 # -------------------------------
@@ -209,13 +218,13 @@ def render_customer_apk_progress(access_token, app_id):
 
 
 def check_appora_internal_billing_secret(access_token, user_id):
-    """Verify the Streamlit and Staging Edge Function share the same private secret."""
+    """Verify the Streamlit app and Edge Function share the same private secret."""
     try:
         secret = str(st.secrets["APPORA_INTERNAL_BILLING_SECRET"])
     except Exception:
-        return {"configured": False, "reason": "Streamlit Staging secret is missing."}
+        return {"configured": False, "reason": "Streamlit private billing secret is missing."}
     if not secret.strip():
-        return {"configured": False, "reason": "Streamlit Staging secret is empty."}
+        return {"configured": False, "reason": "Streamlit private billing secret is empty."}
 
     timestamp = str(int(datetime.now(timezone.utc).timestamp()))
     nonce = uuid.uuid4().hex
@@ -245,7 +254,7 @@ def check_appora_internal_billing_secret(access_token, user_id):
 
 
 def load_admin_billing_summary(access_token):
-    """Fetch admin-only billing data; authorization is enforced by the Staging Edge Function."""
+    """Fetch admin-only billing data; authorization is enforced by the Production/Staging Edge Function."""
     response = requests.post(
         f"{st.secrets['SUPABASE_URL'].rstrip('/')}/functions/v1/admin-billing-summary",
         headers={
@@ -308,7 +317,7 @@ def create_razorpay_test_order(product_code, access_token, app_id=None):
 
 
 def call_ai_credit_billing(action, request_id, user_id, **payload):
-    """Sign an authenticated internal request to the Staging AI billing function."""
+    """Sign an authenticated internal request to the APPORA AI billing function."""
     secret = str(st.secrets["APPORA_INTERNAL_BILLING_SECRET"])
     user_id = str(user_id)
     body = {"action": action, "user_id": user_id, "request_id": request_id, **payload}
@@ -466,7 +475,7 @@ class AIOperationInProgressError(RuntimeError):
 
 
 def queue_ai_edit_job(payload):
-    """Queue a durable Staging Edit job; Gemini runs outside the Streamlit session."""
+    """Queue a durable AI Edit job; Gemini runs outside the Streamlit session."""
     response = requests.post(
         f"{st.secrets['SUPABASE_URL'].rstrip('/')}/functions/v1/stage-ai-edit",
         headers={
@@ -514,7 +523,7 @@ def get_ai_edit_job_status():
 
 @st.fragment(run_every="30s")
 def render_customer_notifications(current_user_id):
-    """Show durable, user-scoped notifications created by Staging database triggers."""
+    """Show durable, user-scoped notifications created by database triggers."""
     try:
         response = (
             supabase.table("app_notifications")
@@ -2603,119 +2612,120 @@ else:
     if st.button("Refresh billing and app access", key="appora_refresh_billing"):
         st.rerun()
 
-    product_choices = {
-        "topup_99": "₹99 top-up — 200 Credits",
-        "topup_199": "₹199 top-up — 500 Credits",
-        "monthly_basic": "Monthly Basic — 800 Credits — ₹249/month",
-        "monthly_pro": "Monthly Pro — 1,700 Credits — ₹499/month",
-        "monthly_business": "Monthly Business — 3,500 Credits — ₹999/month",
-        "yearly_basic": "Yearly Basic — 3,000 Credits — ₹999/year",
-        "yearly_pro": "Yearly Pro — 6,500 Credits — ₹1,999/year",
-        "yearly_business": "Yearly Business — 16,000 Credits — ₹4,999/year",
-    }
-    selected_product = st.selectbox(
-        "Choose a Staging test product",
-        options=list(product_choices),
-        format_func=lambda code: product_choices[code],
-        key="appora_billing_product_v2",
-    )
-    selected_app_id = None
-    # App HTML/APK purchases and paid edit packs have been retired.
-
-    if st.button("Create Staging Test Order", key="appora_create_customer_billing_order"):
-        try:
-            order = create_razorpay_test_order(
-                selected_product,
-                st.session_state.access_token,
-            )
-            st.session_state["appora_customer_billing_order"] = order
-            st.success("Staging Test Order create ho gaya. Abhi koi payment nahi ki gayi.")
-        except Exception as billing_error:
-            st.error(f"Test order create nahi hua: {billing_error}")
-
-    customer_pending_order = st.session_state.get("appora_customer_billing_order")
-    if customer_pending_order:
-        render_razorpay_test_checkout(
-            customer_pending_order,
-            st.session_state.access_token,
-            current_user_email,
+    if APPORA_ENV == "staging":
+        product_choices = {
+            "topup_99": "₹99 top-up — 200 Credits",
+            "topup_199": "₹199 top-up — 500 Credits",
+            "monthly_basic": "Monthly Basic — 800 Credits — ₹249/month",
+            "monthly_pro": "Monthly Pro — 1,700 Credits — ₹499/month",
+            "monthly_business": "Monthly Business — 3,500 Credits — ₹999/month",
+            "yearly_basic": "Yearly Basic — 3,000 Credits — ₹999/year",
+            "yearly_pro": "Yearly Pro — 6,500 Credits — ₹1,999/year",
+            "yearly_business": "Yearly Business — 16,000 Credits — ₹4,999/year",
+        }
+        selected_product = st.selectbox(
+            "Choose a Staging test product",
+            options=list(product_choices),
+            format_func=lambda code: product_choices[code],
+            key="appora_billing_product_v2",
         )
-        if st.button("Clear pending test order", key="appora_clear_customer_billing_order"):
-            st.session_state.pop("appora_customer_billing_order", None)
-            st.rerun()
+        selected_app_id = None
+        # App HTML/APK purchases and paid edit packs have been retired.
 
-    if is_admin:
-        st.divider()
-        with st.expander("🧪 Razorpay Test Checkout (Admin only)", expanded=False):
-            st.warning(
-                "Sirf Staging Test Mode ke liye. Naye successful test payment par "
-                "selected product/credits isi Staging account ko milenge. Purane ₹9 test orders eligible nahi hain."
-            )
-            render_verify_callback_diagnostic(st.session_state.access_token)
-
-            if st.button("Check Razorpay Test Key (read-only)", key="appora_check_razorpay_test_config"):
-                try:
-                    config_status = check_razorpay_test_config(st.session_state.access_token)
-                    if config_status.get("test_mode"):
-                        st.success("Razorpay Test Mode key confirmed. No order or payment was created.")
-                    elif config_status.get("live_key_detected"):
-                        st.error("Live/non-test Razorpay key detected. Staging payment operations are blocked.")
-                    else:
-                        st.warning("Razorpay credentials are missing or incomplete.")
-                except Exception as error:
-                    st.error(f"Configuration check failed: {error}")
-
-            if st.button("Create ₹99 Top-up Test Order", key="appora_create_razorpay_test_order"):
-                try:
-                    test_order = create_razorpay_test_order(
-                        "topup_99",
-                        st.session_state.access_token
-                    )
-                    st.session_state["appora_pending_test_order"] = test_order
-                    st.success("Test order create ho gaya. Abhi koi payment nahi hui; aapko dobara payment karne ki zaroorat nahi hai.")
-                except Exception as error:
-                    st.error(f"Test order create nahi hua: {error}")
-
-            pending_test_order = st.session_state.get("appora_pending_test_order")
-            if pending_test_order:
-                render_razorpay_test_checkout(
-                    pending_test_order,
+        if st.button("Create Staging Test Order", key="appora_create_customer_billing_order"):
+            try:
+                order = create_razorpay_test_order(
+                    selected_product,
                     st.session_state.access_token,
-                    current_user_email
                 )
-                if st.button("Clear test order", key="appora_clear_razorpay_test_order"):
-                    st.session_state.pop("appora_pending_test_order", None)
-                    st.rerun()
+                st.session_state["appora_customer_billing_order"] = order
+                st.success("Staging Test Order create ho gaya. Abhi koi payment nahi ki gayi.")
+            except Exception as billing_error:
+                st.error(f"Test order create nahi hua: {billing_error}")
 
-            st.markdown("**Existing captured test payment ko reconcile karein**")
-            reconcile_order_id = st.text_input(
-                "Razorpay Order ID",
-                value="",
-                placeholder="Enter a new Staging test order ID only",
-                key="appora_reconcile_order_id",
+        customer_pending_order = st.session_state.get("appora_customer_billing_order")
+        if customer_pending_order:
+            render_razorpay_test_checkout(
+                customer_pending_order,
+                st.session_state.access_token,
+                current_user_email,
             )
-            reconcile_payment_id = st.text_input(
-                "Razorpay Payment ID",
-                value="",
-                placeholder="Enter the matching Staging test payment ID",
-                key="appora_reconcile_payment_id",
-            )
-            if st.button("Verify existing ₹9 test payment", key="appora_reconcile_test_payment"):
-                try:
-                    result = call_customer_apk_function(
-                        "reconcile-test-payment",
-                        {
-                            "razorpay_order_id": reconcile_order_id.strip(),
-                            "razorpay_payment_id": reconcile_payment_id.strip(),
-                        },
+            if st.button("Clear pending test order", key="appora_clear_customer_billing_order"):
+                st.session_state.pop("appora_customer_billing_order", None)
+                st.rerun()
+
+        if is_admin:
+            st.divider()
+            with st.expander("🧪 Razorpay Test Checkout (Admin only)", expanded=False):
+                st.warning(
+                    "Sirf Staging Test Mode ke liye. Naye successful test payment par "
+                    "selected product/credits isi Staging account ko milenge. Purane ₹9 test orders eligible nahi hain."
+                )
+                render_verify_callback_diagnostic(st.session_state.access_token)
+
+                if st.button("Check Razorpay Test Key (read-only)", key="appora_check_razorpay_test_config"):
+                    try:
+                        config_status = check_razorpay_test_config(st.session_state.access_token)
+                        if config_status.get("test_mode"):
+                            st.success("Razorpay Test Mode key confirmed. No order or payment was created.")
+                        elif config_status.get("live_key_detected"):
+                            st.error("Live/non-test Razorpay key detected. Staging payment operations are blocked.")
+                        else:
+                            st.warning("Razorpay credentials are missing or incomplete.")
+                    except Exception as error:
+                        st.error(f"Configuration check failed: {error}")
+
+                if st.button("Create ₹99 Top-up Test Order", key="appora_create_razorpay_test_order"):
+                    try:
+                        test_order = create_razorpay_test_order(
+                            "topup_99",
+                            st.session_state.access_token
+                        )
+                        st.session_state["appora_pending_test_order"] = test_order
+                        st.success("Test order create ho gaya. Abhi koi payment nahi hui; aapko dobara payment karne ki zaroorat nahi hai.")
+                    except Exception as error:
+                        st.error(f"Test order create nahi hua: {error}")
+
+                pending_test_order = st.session_state.get("appora_pending_test_order")
+                if pending_test_order:
+                    render_razorpay_test_checkout(
+                        pending_test_order,
+                        st.session_state.access_token,
+                        current_user_email
                     )
-                    if result.get("verified"):
-                        st.success("Razorpay Test Mode payment provider API se confirm ho gayi.")
-                        st.json(result)
-                    else:
-                        st.error(result.get("error", "Payment verify nahi hui."))
-                except Exception as error:
-                    st.error(f"Reconciliation failed: {error}")
+                    if st.button("Clear test order", key="appora_clear_razorpay_test_order"):
+                        st.session_state.pop("appora_pending_test_order", None)
+                        st.rerun()
+
+                st.markdown("**Existing captured test payment ko reconcile karein**")
+                reconcile_order_id = st.text_input(
+                    "Razorpay Order ID",
+                    value="",
+                    placeholder="Enter a new Staging test order ID only",
+                    key="appora_reconcile_order_id",
+                )
+                reconcile_payment_id = st.text_input(
+                    "Razorpay Payment ID",
+                    value="",
+                    placeholder="Enter the matching Staging test payment ID",
+                    key="appora_reconcile_payment_id",
+                )
+                if st.button("Verify existing ₹9 test payment", key="appora_reconcile_test_payment"):
+                    try:
+                        result = call_customer_apk_function(
+                            "reconcile-test-payment",
+                            {
+                                "razorpay_order_id": reconcile_order_id.strip(),
+                                "razorpay_payment_id": reconcile_payment_id.strip(),
+                            },
+                        )
+                        if result.get("verified"):
+                            st.success("Razorpay Test Mode payment provider API se confirm ho gayi.")
+                            st.json(result)
+                        else:
+                            st.error(result.get("error", "Payment verify nahi hui."))
+                    except Exception as error:
+                        st.error(f"Reconciliation failed: {error}")
 
     st.divider()
 
@@ -3486,7 +3496,7 @@ Task:
         st.write("APPORA AI par register hue customers ki details.")
 
         with st.expander("🔐 AI Billing Secret Connection Check", expanded=False):
-            st.caption("Yeh sirf Staging ke private secret ka match check karta hai. Secret ki value kabhi display nahi hoti.")
+            st.caption("Yeh private billing secret ka match check karta hai. Secret ki value kabhi display nahi hoti.")
             if st.button("Check AI Billing Secret", key="admin_check_ai_billing_secret"):
                 try:
                     health = check_appora_internal_billing_secret(
@@ -3494,7 +3504,7 @@ Task:
                         current_user_id,
                     )
                     if health.get("configured") and health.get("authenticated"):
-                        st.success("Dono taraf ka private secret match ho gaya. Staging AI billing connection ready hai.")
+                        st.success("Dono taraf ka private secret match ho gaya. AI billing connection ready hai.")
                     else:
                         st.warning(health.get("reason") or "Secret connection abhi ready nahi hai.")
                 except Exception as error:
