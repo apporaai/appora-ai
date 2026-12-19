@@ -9,10 +9,10 @@
 | Project | Project ref | Last checked status |
 |---|---|---|
 | APPORA-Staging | `gamffvewzbxexsdqwlda` | `ACTIVE_HEALTHY` |
-| APPORA-AI-Production (new) | `lotlymyfygupqbfjfwby` | `INACTIVE` / paused |
-| APPORA-AI (old) | `emanhokulamwlkxfhkka` | `ACTIVE_HEALTHY` |
+| APPORA-AI-Production (new) | `lotlymyfygupqbfjfwby` | `ACTIVE_HEALTHY` |
+| APPORA-AI (old) | `emanhokulamwlkxfhkka` | `INACTIVE` / paused; data preserved |
 
-No project was paused, resumed, restored, or migrated during this audit.
+Old Production was paused and New Production restored with the user's approval. Staging remains active. No database migration, customer-data copy, Edge Function deployment, or secret configuration has been performed on New Production.
 
 ## Database schema and security
 
@@ -22,7 +22,7 @@ No project was paused, resumed, restored, or migrated during this audit.
 - 92 constraints, including 25 foreign keys; 59 indexes; 26 RLS policies; 5 custom application/Auth triggers.
 - The private `customer-apps` Storage bucket and its four object policies are included in the baseline.
 - No application views, custom enum/domain types, `pg_cron` jobs, or tables registered in `supabase_realtime`.
-- The notification update is column-scoped: `authenticated` can update `read_at`, not the whole table or other columns. The app source updates only `read_at` for the signed-in user's own notification. Customer-side button click remains pending.
+- The notification update is column-scoped: `authenticated` can update `read_at`, not the whole table or other columns. The app source updates only `read_at` for the signed-in user's own notification. Customer-side “Mark as read” button click is confirmed PASS.
 
 The security advisor's 11 `rls_enabled_no_policy` INFO findings correspond to service-role/private tables with no direct customer access. The security warning is leaked-password protection disabled; Supabase documents this as Pro Plan and above, while the current organization is Free. The performance advisor reports 10 unused indexes as informational; none were dropped. No health advisor findings were returned.
 
@@ -54,9 +54,9 @@ The security advisor's 11 `rls_enabled_no_policy` INFO findings correspond to se
 
 ## Remaining release gates
 
-1. **Project activation:** Free plan currently has two active projects (Old Production and Staging); New Production is paused. Before applying the baseline, the user must explicitly choose whether to upgrade the organization plan or approve pausing Staging after tests finish. Old Production must remain untouched.
+1. **Project activation:** New Production is now `ACTIVE_HEALTHY`, Old Production is paused with its data preserved, and Staging remains active. The Free plan's two-active-project limit is currently respected (New Production + Staging). Do not pause Staging or resume Old Production without approval.
 2. **Auth security:** leaked-password protection remains disabled due the current Free-plan limitation. Do not mark resolved without a plan change and recheck.
-3. **Customer UI:** the notification “Mark as read” button click remains unconfirmed.
+3. **Customer UI:** notification “Mark as read” is PASS; the previously completed Staging customer-side tests remain recorded separately.
 4. **Payments:** Razorpay Live credentials, webhook configuration, live-payment enablement, and settlement readiness are not confirmed. Staging Test Mode credentials must not be reused.
 5. **Secrets and deployment:** configure new Production Supabase/Edge Function secrets, GitHub worker secrets, and Streamlit deployment secrets only at approved cutover. Existing GitHub workflows remain Staging-only; no Production deployment workflow has been run.
-6. **Approval:** the baseline and release branch are prepared but have not been applied/deployed to New Production. Explicit user approval is required before resuming New Production, applying migrations, deploying functions, or changing production secrets.
+6. **Approval:** the baseline and release branch are prepared but have not been applied/deployed to New Production. Explicit user approval is still required before applying the schema baseline, deploying Edge Functions, or changing production secrets.
