@@ -23,7 +23,10 @@ Deno.serve(async(req:Request)=>{
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
   const message=new TextEncoder().encode(timestamp+"."+nonce+"."+userData.user.id+"."+rawBody);
   if(!await crypto.subtle.verify("HMAC",key,signature,message))return json({error:"Invalid billing signature."},401);
-  const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");if(!serviceKey)return json({error:"Billing service unavailable."},503);
+  const legacyServiceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const secretKeys=Deno.env.get("SUPABASE_SECRET_KEYS");
+  const serviceKey=legacyServiceKey||(secretKeys?JSON.parse(secretKeys).default:null);
+  if(!serviceKey)return json({error:"Billing service unavailable."},503);
   const admin=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
   if(body.action==="recover_stale_reservations"){
    const {data,error}=await admin.rpc("appora_recover_stale_ai_credit_reservations",{p_user_id:userData.user.id});
