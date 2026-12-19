@@ -115,7 +115,7 @@ jobs:
           test "$magic" = "504b0304"
           curl --fail-with-body --silent --show-error -X POST "${SUPABASE_URL}/functions/v1/complete-customer-apk-build" -H "x-github-token: ${GH_TOKEN}" -H "x-github-run-id: ${RUN_ID}" -F "job_id=${JOB_ID}" -F "apk=@${apk};type=application/vnd.android.package-archive"
       - name: Mark Production build failed
-        if: failure()
+        if: ${{ failure() || cancelled() }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           JOB_ID: ${{ inputs.job_id }}
@@ -123,10 +123,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           curl --silent --show-error -X POST "${SUPABASE_URL}/functions/v1/fail-customer-apk-build" -H "Content-Type: application/json" -H "x-github-token: ${GH_TOKEN}" -H "x-github-run-id: ${RUN_ID}" --data "$(jq -n --arg id "$JOB_ID" '{job_id:$id}')" || true
-      - name: Upload internal Production validation artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: customer-apk-production-${{ inputs.job_id }}
-          path: customer-android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 3
