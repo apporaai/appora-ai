@@ -35,7 +35,7 @@ jobs:
           response="$(curl --fail-with-body --silent --show-error -X POST "${SUPABASE_URL}/functions/v1/claim-customer-apk-build" -H "Content-Type: application/json" -H "x-github-token: ${GH_TOKEN}" -H "x-github-run-id: ${RUN_ID}" --data "$(jq -n --arg id "$JOB_ID" '{job_id:$id}')")"
           echo "$response" > "$RUNNER_TEMP/customer-apk-job.json"
           # Customer-controlled labels must stay on one line to prevent GITHUB_OUTPUT injection.
-          app_name="$(jq -r '.app_name' "$RUNNER_TEMP/customer-apk-job.json" | tr '\\r\\n' '  ' | cut -c1-120)"
+          app_name="$(jq -r '.app_name' "$RUNNER_TEMP/customer-apk-job.json" | tr '\r\n' '  ' | cut -c1-120)"
           echo "app_name=$app_name" >> "$GITHUB_OUTPUT"
           echo "version_code=$(jq -er '.version_code' "$RUNNER_TEMP/customer-apk-job.json")" >> "$GITHUB_OUTPUT"
           echo "version_name=$(jq -er '.version_name' "$RUNNER_TEMP/customer-apk-job.json")" >> "$GITHUB_OUTPUT"
