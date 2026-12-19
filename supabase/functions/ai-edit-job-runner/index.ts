@@ -6,14 +6,14 @@ async function trusted(t:string,id:string){
   const r=await fetch(`https://api.github.com/repos/apporaai/appora-ai/actions/runs/${id}`,{headers:{Authorization:`Bearer ${t}`,Accept:"application/vnd.github+json"}});
   if(!r.ok) return false;
   const x=await r.json();
-  return x.repository?.full_name==="apporaai/appora-ai"&&x.event==="workflow_dispatch"&&x.head_branch==="staging/appora-staging"&&x.path===".github/workflows/customer-ai-edit.yml";
+  return x.repository?.full_name==="apporaai/appora-ai"&&x.event==="workflow_dispatch"&&x.head_branch==="production/appora-production"&&x.path===".github/workflows/customer-ai-edit-production.yml";
 }
 Deno.serve(async r=>{
   if(r.method==="OPTIONS") return new Response("ok",{headers:cors});
   let rpc="unknown";
   try{
     const t=r.headers.get("x-github-token")||"",rid=r.headers.get("x-github-run-id")||"";
-    if(!await trusted(t,rid)) return out({error:"Untrusted runner"},403);
+    if(!await trusted(t,rid)) return out({error:"Untrusted Production runner"},403);
     const b=await r.json();
     const url=Deno.env.get("SUPABASE_URL")||"";
     const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
