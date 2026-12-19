@@ -1,0 +1,132 @@
+name: Customer Android APK build (Production)
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Production Supabase APK build job ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: customer-apk-production-${{ inputs.job_id }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    steps:
+      - name: Checkout Production APK template only
+        uses: actions/checkout@v4
+        with:
+          ref: production/appora-production
+          persist-credentials: false
+      - name: Claim Production build job
+        id: claim
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          JOB_ID: ${{ inputs.job_id }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          response="$(curl --fail-with-body --silent --show-error -X POST "${SUPABASE_URL}/functions/v1/claim-customer-apk-build" -H "Content-Type: application/json" -H "x-github-token: ${GH_TOKEN}" -H "x-github-run-id: ${RUN_ID}" --data "$(jq -n --arg id "$JOB_ID" '{job_id:$id}')")"
+          echo "$response" > "$RUNNER_TEMP/customer-apk-job.json"
+          echo "app_name=$(jq -r '.app_name' "$RUNNER_TEMP/customer-apk-job.json")" >> "$GITHUB_OUTPUT"
+          echo "version_code=$(jq -er '.version_code' "$RUNNER_TEMP/customer-apk-job.json")" >> "$GITHUB_OUTPUT"
+          echo "version_name=$(jq -er '.version_name' "$RUNNER_TEMP/customer-apk-job.json")" >> "$GITHUB_OUTPUT"
+          echo "package_name=$(jq -r '.package_name' "$RUNNER_TEMP/customer-apk-job.json")" >> "$GITHUB_OUTPUT"
+          echo "html_url=$(jq -r '.html_url' "$RUNNER_TEMP/customer-apk-job.json")" >> "$GITHUB_OUTPUT"
+          echo "icon_url=$(jq -r '.icon_url // empty' "$RUNNER_TEMP/customer-apk-job.json")" >> "$GITHUB_OUTPUT"
+          echo "app_idea=$(jq -r '.app_idea // empty' "$RUNNER_TEMP/customer-apk-job.json" | tr '\r\n' '  ')" >> "$GITHUB_OUTPUT"
+      - name: Download private customer HTML from Production
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          HTML_URL: ${{ steps.claim.outputs.html_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p customer-android/app/src/main/assets
+          curl --fail-with-body --silent --show-error "$HTML_URL" -o customer-android/app/src/main/assets/index.html
+          test -s customer-android/app/src/main/assets/index.html
+      - name: Download optional customer logo
+        env:
+          ICON_URL: ${{ steps.claim.outputs.icon_url }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ICON_URL" ] && [ "$ICON_URL" != "null" ]; then
+            mkdir -p customer-android/app/src/main/assets
+            curl --fail-with-body --silent --show-error "$ICON_URL" -o customer-android/app/src/main/assets/customer-icon
+            test -s customer-android/app/src/main/assets/customer-icon
+          fi
+      - name: Generate customer-specific launcher icons
+        env:
+          APP_NAME: ${{ steps.claim.outputs.app_name }}
+          APP_IDEA: ${{ steps.claim.outputs.app_idea }}
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --break-system-packages pillow
+          python customer-android/generate_launcher_icons.py
+      - name: Set app label
+        env:
+          APP_NAME: ${{ steps.claim.outputs.app_name }}
+        run: |
+          python - <<'PY'
+          import os
+          from xml.sax.saxutils import escape
+          name = escape(os.environ["APP_NAME"])
+          with open("customer-android/app/src/main/res/values/strings.xml", "w", encoding="utf-8") as f:
+              f.write(f'<resources><string name="app_name">{name}</string></resources>')
+          PY
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build customer APK
+        env:
+          APP_PACKAGE: ${{ steps.claim.outputs.package_name }}
+          APP_VERSION_CODE: ${{ steps.claim.outputs.version_code }}
+          APP_VERSION_NAME: ${{ steps.claim.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          cd customer-android
+          gradle --no-daemon assembleDebug -PAPP_PACKAGE="$APP_PACKAGE" -PAPP_VERSION_CODE="$APP_VERSION_CODE" -PAPP_VERSION_NAME="$APP_VERSION_NAME"
+      - name: Upload APK to Production private storage and finalize
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          JOB_ID: ${{ inputs.job_id }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="customer-android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          magic="$(od -An -tx1 -N4 "$apk" | tr -d ' \\n')"
+          test "$magic" = "504b0304"
+          curl --fail-with-body --silent --show-error -X POST "${SUPABASE_URL}/functions/v1/complete-customer-apk-build" -H "x-github-token: ${GH_TOKEN}" -H "x-github-run-id: ${RUN_ID}" -F "job_id=${JOB_ID}" -F "apk=@${apk};type=application/vnd.android.package-archive"
+      - name: Mark Production build failed
+        if: failure()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          JOB_ID: ${{ inputs.job_id }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --silent --show-error -X POST "${SUPABASE_URL}/functions/v1/fail-customer-apk-build" -H "Content-Type: application/json" -H "x-github-token: ${GH_TOKEN}" -H "x-github-run-id: ${RUN_ID}" --data "$(jq -n --arg id "$JOB_ID" '{job_id:$id}')" || true
+      - name: Upload internal Production validation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: customer-apk-production-${{ inputs.job_id }}
+          path: customer-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
