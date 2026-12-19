@@ -1,0 +1,54 @@
+name: APPORA AI generation worker (Production)
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Durable Production AI generation job ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ai-generation-production-${{ inputs.job_id }}
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Production worker code
+        uses: actions/checkout@v4
+        with:
+          ref: production/appora-production
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned worker dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "google-genai>=1.0,<2" "requests>=2.31,<3"
+      - name: Run durable AI generation job
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        run: python scripts/ai_generation_worker.py
+      - name: Ensure failed jobs release reserved Credits
+        if: failure()
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        run: |
+          curl --silent --show-error -X POST "${SUPABASE_URL}/functions/v1/fail-ai-generation" \
+            -H "Content-Type: application/json" \
+            -H "x-github-token: ${GH_TOKEN}" \
+            -H "x-github-run-id: ${RUN_ID}" \
+            --data "$(jq -n --arg id "$JOB_ID" '{job_id:$id,error_code:"worker_failed"})" || true
