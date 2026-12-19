@@ -40,7 +40,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
         run: python scripts/ai_generation_worker.py
       - name: Ensure failed jobs release reserved Credits
-        if: failure()
+        if: ${{ failure() || cancelled() }}
         env:
           JOB_ID: ${{ inputs.job_id }}
           RUN_ID: ${{ github.run_id }}
