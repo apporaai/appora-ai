@@ -20,7 +20,7 @@ if(!j?.ok){
   shortfall:insufficient?Math.max(0,b.reserved_credits-available):undefined
  },busy?409:insufficient?402:409);
 }
-if(!j.existing){const d=await fetch("https://api.github.com/repos/apporaai/appora-ai/actions/workflows/customer-ai-edit.yml/dispatches",{method:"POST",headers:{Authorization:`Bearer ${gh}`,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},body:JSON.stringify({ref:"staging/appora-staging",inputs:{job_id:j.job_id}})});
-if(!d.ok){const detail=(await d.text()).slice(0,500);console.error(`GitHub workflow dispatch rejected: HTTP ${d.status}; ${detail}`);await db.rpc("appora_fail_ai_edit_job",{p_job_id:j.job_id,p_github_run_id:null,p_error_code:"workflow_dispatch_failed"});return out({error:"Background Edit could not start; Credits released"},502);}}
+if(!j.existing){const d=await fetch("https://api.github.com/repos/apporaai/appora-ai/actions/workflows/customer-ai-edit-production.yml/dispatches",{method:"POST",headers:{Authorization:`Bearer ${gh}`,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},body:JSON.stringify({ref:"production/appora-production",inputs:{job_id:j.job_id}})});
+if(!d.ok){const detail=(await d.text()).slice(0,500);console.error(`GitHub workflow dispatch rejected: HTTP ${d.status}; ${detail}`);await db.rpc("appora_fail_ai_edit_job",{p_job_id:j.job_id,p_github_run_id:null,p_error_code:"workflow_dispatch_failed"});return out({error:"Production background Edit could not start; Credits released"},502);}}
 return out({ok:true,status:j.status||"queued",job_id:j.job_id,existing:Boolean(j.existing)},202);
 }catch(e){console.error("AI Edit queue error",e instanceof Error?e.message:String(e));return out({error:"Could not safely queue AI Edit"},500);}});
