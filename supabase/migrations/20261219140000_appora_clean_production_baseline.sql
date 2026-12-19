@@ -2151,7 +2151,15 @@ begin
   values(p_event_id,p_event_type,p_razorpay_order_id,p_razorpay_payment_id,p_amount_paise,p_currency,p_payment_status,coalesce(p_payment_captured,false))
   on conflict(event_id) do nothing;
   select * into v_event from appora_private.razorpay_webhook_events where event_id=p_event_id for update;
-  if v_event.event_type <> p_event_type or v_event.razorpay_order_id is distinct from p_razorpay_order_id or v_event.razorpay_payment_id is distinct from p_razorpay_payment_id then raise exception 'webhook_event_id_payload_mismatch'; end if;
+  if v_event.event_type <> p_event_type
+     or v_event.razorpay_order_id is distinct from p_razorpay_order_id
+     or v_event.razorpay_payment_id is distinct from p_razorpay_payment_id
+     or v_event.amount_paise is distinct from p_amount_paise
+     or v_event.currency is distinct from p_currency
+     or v_event.payment_status is distinct from p_payment_status
+     or v_event.payment_captured is distinct from coalesce(p_payment_captured,false) then
+    raise exception 'webhook_event_id_payload_mismatch';
+  end if;
   if v_event.status in ('processed','ignored') then return jsonb_build_object('ok',true,'duplicate',true,'status',v_event.status,'result',v_event.result); end if;
   if p_event_type <> 'payment.captured' then
     update appora_private.razorpay_webhook_events set status='ignored',result=jsonb_build_object('reason','event_not_used_for_fulfillment'),processed_at=now() where event_id=p_event_id;
