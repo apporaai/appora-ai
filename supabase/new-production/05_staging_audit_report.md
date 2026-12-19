@@ -2,7 +2,7 @@
 
 **Audit date:** 19 December 2026  
 **Scope:** Staging schema/source, New Production migration preparation, Old Production dependency review.  
-**No hosted Production project was modified.**
+**No hosted Production database schema/data, Edge Functions, or secrets were modified.**
 
 ## Project status
 
@@ -13,6 +13,14 @@
 | APPORA-AI (old) | `emanhokulamwlkxfhkka` | `INACTIVE` / paused; data preserved |
 
 Old Production was paused and New Production restored with the user's approval. Staging remains active. No database migration, customer-data copy, Edge Function deployment, or secret configuration has been performed on New Production.
+
+### New Production readiness snapshot (19 Dec 2026)
+
+- Project status is `ACTIVE_HEALTHY`; project API URL resolves successfully and a publishable API key is provisioned (key value intentionally not recorded here).
+- Database is clean: zero public application tables, zero migration-history entries, and zero Storage buckets/objects created for APPORA so far. No Edge Functions are deployed.
+- Supabase project security, performance, and health checks completed with no findings at this empty-project stage.
+- The baseline's two required extensions (`pgcrypto` and `uuid-ossp`) are already installed. No additional extension setup is required before the baseline.
+- Auth provider/redirect settings and production secret values still need a separate configuration review; these were not exposed by the available read-only project tools and have not been changed.
 
 ## Database schema and security
 
