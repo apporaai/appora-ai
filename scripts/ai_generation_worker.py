@@ -11,7 +11,7 @@ from google import genai
 from ai_pricing import price_usage
 from appora_cloud_support import inject_appora_cloud_support
 
-BASE = "https://gamffvewzbxexsdqwlda.supabase.co/functions/v1"
+BASE = os.environ["SUPABASE_URL"].rstrip("/") + "/functions/v1"
 JOB_ID = os.environ["JOB_ID"]
 RUN_ID = os.environ["RUN_ID"]
 GH_TOKEN = os.environ["GH_TOKEN"]
