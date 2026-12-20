@@ -612,7 +612,10 @@ def render_ai_job_progress(current_user_id):
             st.session_state["appora_generation_error_notice"] = "❌ App generation poori nahi ho saki. Aapke purane apps safe hain; reserved Credits release kiye jayenge."
             st.rerun(scope="app")
     except Exception as generation_poll_error:
-        active = bool(st.session_state.get("appora_generation_job_id"))
+        active = bool(
+            st.session_state.get("appora_generation_job_id")
+            and st.session_state.get("appora_generation_job_status") in ("queued", "running")
+        )
         if active:
             st.info("⏳ Aapki app ban rahi hai. Status dobara check ho raha hai…")
         print("APPORA generation auto-poll pending " + type(generation_poll_error).__name__)
