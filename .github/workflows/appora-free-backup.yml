@@ -57,7 +57,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p backup/database backup/storage
-          # Supabase CLI expects postgresql://, while some pooler strings use postgres://.
           DB_URL="$(printf '%s' "$SUPABASE_DB_URL" | sed 's#^postgres://#postgresql://#')"
           supabase db dump --remote="$DB_URL" --role-only -f backup/database/roles.sql
           supabase db dump --remote="$DB_URL" -f backup/database/schema.sql
@@ -84,14 +83,20 @@ jobs:
         run: |
           set -euo pipefail
           tar -czf appora-production-backup.tar.gz backup
-          # age reads passphrases from a terminal; Expect supplies it through a
-          # hidden pseudo-terminal without exposing the secret in Actions logs.
+          # age asks for the passphrase twice; Expect supplies both prompts
+          # through a hidden pseudo-terminal without logging the secret.
           expect <<'EXPECT_EOF'
           log_user 0
           set timeout 120
           spawn age --passphrase --output appora-production-backup.tar.gz.age appora-production-backup.tar.gz
           expect {
             -re {Enter passphrase} {}
+            timeout { exit 124 }
+            eof { exit 1 }
+          }
+          send -- "$env(BACKUP_ENCRYPTION_PASSPHRASE)\r"
+          expect {
+            -re {Confirm passphrase} {}
             timeout { exit 124 }
             eof { exit 1 }
           }
