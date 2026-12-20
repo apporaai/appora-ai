@@ -862,12 +862,13 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
     product_name = product_names.get(order.get("product_code"), "APPORA purchase")
     amount_rupees = int(order["amount"]) / 100
     amount_label = f"{amount_rupees:.2f}"
+    checkout_mode_label = "Production Admin Test" if APPORA_ENV == "production" else "Staging Test"
     checkout_config = {
         "key": order["key_id"],
         "amount": order["amount"],
         "currency": order["currency"],
         "order_id": order["order_id"],
-        "name": "APPORA AI (Staging Test)",
+        "name": f"APPORA AI ({checkout_mode_label})",
         "description": product_name,
         "prefill": {"email": customer_email or ""},
         "theme": {"color": "#2563eb"},
@@ -878,8 +879,8 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
     key_json = json.dumps(st.secrets["SUPABASE_PUBLISHABLE_KEY"]).replace("</", "<\\/")
     html = f"""
     <div style="font-family:Arial,sans-serif;padding:12px;color:#172033">
-      <p><b>Staging Test Mode only</b> — {product_name}; ₹{amount_label}.
-      A newly verified test payment grants this selected product to this Staging account.</p>
+      <p><b>{checkout_mode_label} only</b> — {product_name}; ₹{amount_label}.
+      A newly verified test payment grants this selected product to this signed-in account only.</p>
       <button id="appora-pay" style="background:#2563eb;color:white;border:0;border-radius:8px;padding:12px 20px;font-weight:700">
         Pay ₹{amount_label} Test Order
       </button>
@@ -2679,7 +2680,46 @@ else:
                 st.rerun()
 
         if is_admin:
-            st.divider()
+            elif APPORA_ENV == "production" and is_admin:
+        st.divider()
+        with st.expander("🧪 Production Razorpay Test Checkout (Admin only)", expanded=True):
+            st.warning(
+                "Yeh sirf Admin ke Production account ke liye Razorpay TEST MODE hai. "
+                "₹199 test payment successful hone par 400 Credits isi Admin account ko milenge. "
+                "Normal customers ka checkout band hai. Live payment is control se nahi hogi."
+            )
+            if st.button("Check Production Razorpay Test Key (read-only)", key="appora_prod_check_razorpay_test_config"):
+                try:
+                    config_status = check_razorpay_test_config(st.session_state.access_token)
+                    if config_status.get("test_mode"):
+                        st.success("Production project par Razorpay TEST key confirmed. Koi order/payment create nahi hui.")
+                    elif config_status.get("live_key_detected"):
+                        st.error("Non-test/live key detected. Test order blocked; no payment was attempted.")
+                    else:
+                        st.warning("Razorpay Test credentials missing/incomplete. Pehle Test Mode credentials configure karein.")
+                except Exception as error:
+                    st.error(f"Configuration check failed: {error}")
+
+            if st.button("Create ₹199 / 400 Credits Test Order", key="appora_prod_create_199_test_order"):
+                try:
+                    test_order = create_razorpay_test_order("topup_199", st.session_state.access_token)
+                    st.session_state["appora_prod_pending_test_order"] = test_order
+                    st.success("Production Test Mode order create ho gaya. Abhi koi payment nahi hui.")
+                except Exception as error:
+                    st.error(f"Test order create nahi hua: {error}")
+
+            pending_test_order = st.session_state.get("appora_prod_pending_test_order")
+            if pending_test_order:
+                render_razorpay_test_checkout(
+                    pending_test_order,
+                    st.session_state.access_token,
+                    current_user_email
+                )
+                if st.button("Clear Production test order", key="appora_prod_clear_test_order"):
+                    st.session_state.pop("appora_prod_pending_test_order", None)
+                    st.rerun()
+
+    st.divider()
             with st.expander("🧪 Razorpay Test Checkout (Admin only)", expanded=False):
                 st.warning(
                     "Sirf Staging Test Mode ke liye. Naye successful test payment par "
