@@ -2679,8 +2679,7 @@ else:
                 st.session_state.pop("appora_customer_billing_order", None)
                 st.rerun()
 
-        if is_admin:
-            elif APPORA_ENV == "production" and is_admin:
+    elif APPORA_ENV == "production" and is_admin:
         st.divider()
         with st.expander("🧪 Production Razorpay Test Checkout (Admin only)", expanded=True):
             st.warning(
