@@ -577,8 +577,13 @@ def render_ai_job_progress(current_user_id):
         generation_job = get_ai_generation_job_status()
         st.session_state["appora_generation_job"] = generation_job
         if generation_job and generation_job.get("status") in ("queued", "running"):
+            st.session_state["appora_generation_job_status"] = generation_job.get("status")
             active = True
             st.info("⏳ Aapki app ban rahi hai. Jaise hi complete hogi, yahin automatic notification milegi.")
+        elif not generation_job and st.session_state.get("appora_generation_job_id") and st.session_state.get("appora_generation_job_status") in ("queued", "running"):
+            # Keep polling if the first status lookup is briefly unavailable after queueing.
+            active = True
+            st.info("⏳ Aapki app ban rahi hai. Status dobara check ho raha hai…")
         elif generation_job and generation_job.get("status") == "succeeded" and generation_job.get("saved_app_id"):
             if st.session_state.get("appora_generation_loaded_job_id") != generation_job.get("job_id"):
                 completed_app = (
@@ -594,18 +599,21 @@ def render_ai_job_progress(current_user_id):
                     st.session_state.selected_app_id = saved_row["id"]
                     st.session_state.selected_appora_app_id = saved_row.get("appora_app_id")
                     st.session_state["appora_generation_loaded_job_id"] = generation_job.get("job_id")
+                    st.session_state["appora_generation_job_status"] = "succeeded"
+                    st.session_state["appora_generation_success_notice"] = "✅ Aapki app ban gayi hai aur save ho gayi hai!"
                     st.session_state.my_apps = [
                         saved_row,
                         *[row for row in st.session_state.my_apps if row.get("id") != saved_row.get("id")],
                     ]
-                    st.success("✅ Aapki app ban gayi hai aur save ho gayi hai!")
-                    st.rerun()
+                    st.rerun(scope="app")
                 active = True
         elif generation_job and generation_job.get("status") == "failed":
             st.error("❌ App generation poori nahi ho saki. Aapke purane apps safe hain; reserved Credits release kiye jayenge.")
             st.rerun()
     except Exception as generation_poll_error:
-        active = True
+        active = bool(st.session_state.get("appora_generation_job_id"))
+        if active:
+            st.info("⏳ Aapki app ban rahi hai. Status dobara check ho raha hai…")
         print("APPORA generation auto-poll pending " + type(generation_poll_error).__name__)
 
     try:
@@ -2151,6 +2159,10 @@ if not st.session_state.access_token:
     </div>
     """, unsafe_allow_html=True)
 
+    if st.session_state.get("appora_generation_success_notice"):
+        st.success(st.session_state.pop("appora_generation_success_notice"))
+
+
     login_tab, signup_tab = st.tabs([
         "🔐 Login",
         "✨ Create Account"
@@ -2469,7 +2481,10 @@ else:
             latest_edit_job = None
             print("APPORA edit status restore pending: " + type(edit_status_restore_error).__name__)
 
-        generation_active = bool(generation_job and generation_job.get("status") in ("queued", "running"))
+        generation_active = bool(generation_job and generation_job.get("status") in ("queued", "running")) or bool(
+            st.session_state.get("appora_generation_job_id")
+            and st.session_state.get("appora_generation_job_status") in ("queued", "running")
+        )
         edit_active = bool(latest_edit_job and latest_edit_job.get("status") in ("queued", "running"))
         if generation_active or edit_active:
             render_ai_job_progress(current_user_id)
