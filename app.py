@@ -68,8 +68,8 @@ with st.expander("Credit top-up packs", expanded=True):
     st.markdown("""
     | Pack | Credits | Price |
     |---|---:|---:|
-    | ₹99 Pack | 200 | ₹99 |
-    | ₹199 Pack | 500 | ₹199 |
+    | ₹199 Pack | 400 | ₹199 |
+    | ₹299 Pack | 650 | ₹299 |
     """)
     st.caption(
         "Top-up validity: with an active Monthly or Yearly subscription, "
@@ -81,18 +81,18 @@ with st.expander("Monthly subscriptions", expanded=False):
     st.markdown("""
     | Plan | Price/month | Credits |
     |---|---:|---:|---:|
-    | Basic | ₹249 | 800 |
-    | Pro | ₹499 | 1,700 |
-    | Business | ₹999 | 3,500 |
+    | Basic | ₹499 | 1,000 |
+    | Pro | ₹999 | 2,200 |
+    | Business | ₹1,999 | 5,000 |
     """)
 
 with st.expander("Yearly subscriptions", expanded=False):
     st.markdown("""
     | Plan | Price/year | Credits |
     |---|---:|---:|---:|
-    | Basic | ₹999 | 3,000 |
-    | Pro | ₹1,999 | 6,500 |
-    | Business | ₹4,999 | 16,000 |
+    | Basic | ₹999 | 2,000 |
+    | Pro | ₹1,999 | 4,500 |
+    | Business | ₹4,999 | 12,500 |
     """)
 
 if APPORA_ENV == "staging":
@@ -397,14 +397,14 @@ def render_insufficient_credits(error):
         "Yeh estimate hai; final charge verified AI token usage ke hisaab se hi hoga."
     )
     packages = [
-        ("₹99 Top-up", 200, "₹99"),
-        ("₹199 Top-up", 500, "₹199"),
-        ("Basic Monthly", 800, "₹249/month"),
-        ("Pro Monthly", 1700, "₹499/month"),
-        ("Basic Yearly", 3000, "₹999/year"),
-        ("Business Monthly", 3500, "₹999/month"),
-        ("Pro Yearly", 6500, "₹1,999/year"),
-        ("Business Yearly", 16000, "₹4,999/year"),
+        ("₹199 Top-up", 400, "₹199"),
+        ("₹299 Top-up", 650, "₹299"),
+        ("Basic Monthly", 1000, "₹499/month"),
+        ("Pro Monthly", 2200, "₹999/month"),
+        ("Basic Yearly", 2000, "₹999/year"),
+        ("Business Monthly", 5000, "₹1,999/month"),
+        ("Pro Yearly", 4500, "₹1,999/year"),
+        ("Business Yearly", 12500, "₹4,999/year"),
     ]
     suitable = next((item for item in packages if item[1] >= error.shortfall), None)
     if suitable:
@@ -847,16 +847,17 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
         "topup_mini": "Legacy Mini top-up — 20 credits",
         "topup_29": "Legacy ₹29 top-up — 50 credits",
         "topup_49": "Legacy ₹49 top-up — 100 credits",
-        "topup_99": "₹99 top-up — 200 credits",
-        "topup_199": "₹199 top-up — 500 credits",
+        "topup_99": "Legacy ₹99 top-up — 200 credits",
+        "topup_299": "₹299 top-up — 650 credits",
+        "topup_199": "₹199 top-up — 400 credits",
         "topup_starter": "Legacy Starter top-up — 50 credits",
         "topup_smart": "Smart top-up — 100 credits",
-        "monthly_basic": "Monthly Basic — 800 credits",
-        "monthly_pro": "Monthly Pro — 1,700 credits",
-        "monthly_business": "Monthly Business — 3,500 credits",
-        "yearly_basic": "Yearly Basic — 3,000 credits",
-        "yearly_pro": "Yearly Pro — 6,500 credits",
-        "yearly_business": "Yearly Business — 16,000 credits",
+        "monthly_basic": "Monthly Basic — 1,000 credits",
+        "monthly_pro": "Monthly Pro — 2,200 credits",
+        "monthly_business": "Monthly Business — 5,000 credits",
+        "yearly_basic": "Yearly Basic — 2,000 credits",
+        "yearly_pro": "Yearly Pro — 4,500 credits",
+        "yearly_business": "Yearly Business — 12,500 credits",
     }
     product_name = product_names.get(order.get("product_code"), "APPORA purchase")
     amount_rupees = int(order["amount"]) / 100
@@ -2636,14 +2637,15 @@ else:
 
     if APPORA_ENV == "staging":
         product_choices = {
-            "topup_99": "₹99 top-up — 200 Credits",
-            "topup_199": "₹199 top-up — 500 Credits",
-            "monthly_basic": "Monthly Basic — 800 Credits — ₹249/month",
-            "monthly_pro": "Monthly Pro — 1,700 Credits — ₹499/month",
-            "monthly_business": "Monthly Business — 3,500 Credits — ₹999/month",
-            "yearly_basic": "Yearly Basic — 3,000 Credits — ₹999/year",
-            "yearly_pro": "Yearly Pro — 6,500 Credits — ₹1,999/year",
-            "yearly_business": "Yearly Business — 16,000 Credits — ₹4,999/year",
+            "topup_199": "₹199 top-up — 400 Credits",
+            "topup_299": "₹299 top-up — 650 Credits",
+            
+            "monthly_basic": "Monthly Basic — 1,000 Credits — ₹499/month",
+            "monthly_pro": "Monthly Pro — 2,200 Credits — ₹999/month",
+            "monthly_business": "Monthly Business — 5,000 Credits — ₹1,999/month",
+            "yearly_basic": "Yearly Basic — 2,000 Credits — ₹999/year",
+            "yearly_pro": "Yearly Pro — 4,500 Credits — ₹1,999/year",
+            "yearly_business": "Yearly Business — 12,500 Credits — ₹4,999/year",
         }
         selected_product = st.selectbox(
             "Choose a Staging test product",
@@ -2697,7 +2699,7 @@ else:
                     except Exception as error:
                         st.error(f"Configuration check failed: {error}")
 
-                if st.button("Create ₹99 Top-up Test Order", key="appora_create_razorpay_test_order"):
+                if st.button("Create ₹199 Top-up Test Order", key="appora_create_razorpay_test_order"):
                     try:
                         test_order = create_razorpay_test_order(
                             "topup_99",
