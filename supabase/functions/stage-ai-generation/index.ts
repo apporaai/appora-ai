@@ -12,7 +12,7 @@ Deno.serve(async(req:Request)=>{
   const keys=Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
   const publishable=keys?JSON.parse(keys).default:(Deno.env.get("SUPABASE_ANON_KEY")??Deno.env.get("SUPABASE_PUBLISHABLE_KEY"));
   const gh=Deno.env.get("GITHUB_TOKEN");
-  if(!url||!service||!publishable||!gh)return json({error:"Staging worker configuration unavailable"},503);
+  if(!url||!service||!publishable||!gh)return json({error:"Production worker configuration unavailable"},503);
   const userClient=createClient(url,publishable,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:userData,error:userError}=await userClient.auth.getUser(auth.slice(7));
   if(userError||!userData.user)return json({error:"Invalid session"},401);
@@ -45,9 +45,9 @@ Deno.serve(async(req:Request)=>{
   const {data:job,error:jobError}=await admin.from("ai_generation_jobs").select("id,status,github_run_id").eq("id",jobId).eq("user_id",userData.user.id).maybeSingle();
   if(jobError||!job)return json({error:"Generation job could not be loaded"},500);
   if(!created.existing&&job.status==="queued"&&job.github_run_id===null){
-    const dispatch=await fetch("https://api.github.com/repos/apporaai/appora-ai/actions/workflows/customer-apk-build.yml/dispatches",{
+    const dispatch=await fetch("https://api.github.com/repos/apporaai/appora-ai/actions/workflows/customer-apk-build-production.yml/dispatches",{
       method:"POST",headers:{Authorization:`Bearer ${gh}`,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},
-      body:JSON.stringify({ref:"staging/appora-staging",inputs:{job_id:jobId}})
+      body:JSON.stringify({ref:"production/appora-production",inputs:{job_id:jobId}})
     });
     if(!dispatch.ok){
       await admin.rpc("appora_fail_ai_generation_job",{p_job_id:jobId,p_github_run_id:null,p_error_code:"workflow_dispatch_failed"});

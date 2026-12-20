@@ -21,7 +21,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const secret = Deno.env.get("APPORA_INTERNAL_BILLING_SECRET");
-    if (!secret) return json({ configured: false, authenticated: false, reason: "Staging Edge Function secret is missing." }, 503);
+    if (!secret) return json({ configured: false, authenticated: false, reason: "AI billing secret is not configured." }, 503);
 
     const authHeader = req.headers.get("Authorization") || "";
     const token = authHeader.replace(/^Bearer\s+/i, "");
@@ -59,9 +59,9 @@ Deno.serve(async (req: Request) => {
     );
     const message = new TextEncoder().encode(`${timestamp}.${nonce}.${userData.user.id}`);
     const valid = await crypto.subtle.verify("HMAC", key, signature, message);
-    if (!valid) return json({ configured: false, authenticated: false, reason: "The Staging secrets do not match." }, 401);
+    if (!valid) return json({ configured: false, authenticated: false, reason: "The private billing secrets do not match." }, 401);
 
-    return json({ configured: true, authenticated: true, environment: "staging" });
+    return json({ configured: true, authenticated: true });
   } catch (_error) {
     return json({ error: "Internal health-check error." }, 500);
   }

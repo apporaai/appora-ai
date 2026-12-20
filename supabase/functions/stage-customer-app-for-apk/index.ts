@@ -45,10 +45,10 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Unable to stage app HTML; reserved Credits have been refunded." }, 500);
     }
 
-    const dispatch = await fetch("https://api.github.com/repos/apporaai/appora-ai/actions/workflows/customer-apk-build-staging.yml/dispatches", { method: "POST", headers: { Authorization: `Bearer ${gh}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" }, body: JSON.stringify({ ref: "staging/appora-staging", inputs: { job_id: jobId } }) });
+    const dispatch = await fetch("https://api.github.com/repos/apporaai/appora-ai/actions/workflows/customer-android-apk-production.yml/dispatches", { method: "POST", headers: { Authorization: `Bearer ${gh}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" }, body: JSON.stringify({ ref: "production/appora-production", inputs: { job_id: jobId } }) });
     if (!dispatch.ok) {
       await admin.rpc("fail_customer_apk_build_job", { p_job_id: jobId, p_error_code: "workflow_dispatch_failed" });
-      return json({ error: "Unable to start Staging APK build; reserved Credits have been refunded." }, 502);
+      return json({ error: "Unable to start Production APK build; reserved Credits have been refunded." }, 502);
     }
     return json({ status: "queued", job_id: jobId, app_id: app.id, app_name: app.app_name, credits_charged: 100 }, 202);
   } catch (_e) { return json({ error: "Unexpected server error" }, 500); }

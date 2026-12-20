@@ -22,7 +22,7 @@ Deno.serve(async (req: Request) => {
     const rr = await fetch(`https://api.github.com/repos/apporaai/appora-ai/actions/runs/${runId}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
     if (!rr.ok) return json({ error: "Unable to verify workflow run" }, 403);
     const run = await rr.json();
-    if (run.repository?.full_name !== "apporaai/appora-ai" || run.event !== "workflow_dispatch" || run.head_branch !== "staging/appora-staging" || run.path !== ".github/workflows/customer-apk-build-staging.yml") return json({ error: "Untrusted Staging workflow" }, 403);
+    if (run.repository?.full_name !== "apporaai/appora-ai" || run.event !== "workflow_dispatch" || run.head_branch !== "production/appora-production" || run.path !== ".github/workflows/customer-android-apk-production.yml") return json({ error: "Untrusted Production workflow" }, 403);
     const body = await req.json().catch(() => null), jobId = body?.job_id;
     if (typeof jobId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) return json({ error: "Valid job_id required" }, 400);
     const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");

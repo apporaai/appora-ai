@@ -5,14 +5,14 @@ const uuid=(v:unknown)=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9
 async function trusted(token:string,runId:string){
  const r=await fetch(`https://api.github.com/repos/apporaai/appora-ai/actions/runs/${runId}`,{headers:{Authorization:`Bearer ${token}`,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
  if(!r.ok)return false;const x=await r.json();
- return x.repository?.full_name==="apporaai/appora-ai"&&x.event==="workflow_dispatch"&&x.head_branch==="staging/appora-staging"&&x.path===".github/workflows/customer-apk-build.yml";
+ return x.repository?.full_name==="apporaai/appora-ai"&&x.event==="workflow_dispatch"&&x.head_branch==="production/appora-production"&&x.path===".github/workflows/customer-apk-build-production.yml";
 }
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
  try{
   const token=req.headers.get("x-github-token")||"",runId=req.headers.get("x-github-run-id")||"";
-  if(!token||!/^\d+$/.test(runId)||!await trusted(token,runId))return json({error:"Trusted Staging runner required"},403);
+  if(!token||!/^\d+$/.test(runId)||!await trusted(token,runId))return json({error:"Trusted Production runner required"},403);
   const b=await req.json().catch(()=>null);if(!uuid(b?.job_id))return json({error:"Valid job_id required"},400);
   const url=Deno.env.get("SUPABASE_URL")!,service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const keys=Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
