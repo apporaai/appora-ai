@@ -294,6 +294,28 @@ def check_razorpay_test_config(access_token):
     return result
 
 
+
+def reconcile_razorpay_test_payment(order_id, payment_id, access_token):
+    """Admin-only server verification and idempotent fulfillment of a captured Test Mode payment."""
+    response = requests.post(
+        f"{st.secrets['SUPABASE_URL'].rstrip('/')}/functions/v1/reconcile-test-payment",
+        headers={
+            "apikey": st.secrets["SUPABASE_PUBLISHABLE_KEY"],
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json",
+        },
+        json={"razorpay_order_id": order_id.strip(), "razorpay_payment_id": payment_id.strip()},
+        timeout=60,
+    )
+    try:
+        result = response.json()
+    except Exception:
+        result = {}
+    if not response.ok and response.status_code != 202:
+        raise RuntimeError(result.get("error") or f"Payment reconciliation failed ({response.status_code})")
+    return result
+
+
 def create_razorpay_test_order(product_code, access_token, app_id=None):
     """Create a server-validated Razorpay Test Mode order."""
     response = requests.post(
@@ -2717,6 +2739,29 @@ else:
                 if st.button("Clear Production test order", key="appora_prod_clear_test_order"):
                     st.session_state.pop("appora_prod_pending_test_order", None)
                     st.rerun()
+
+            st.markdown("#### Reconcile an already captured Test Mode payment")
+            st.caption("Use only the Order ID and Payment ID from the same successful Razorpay TEST payment. No new payment is created.")
+            reconcile_order_id = st.text_input("Razorpay Test Order ID", key="appora_reconcile_test_order_id", placeholder="order_...")
+            reconcile_payment_id = st.text_input("Razorpay Test Payment ID", key="appora_reconcile_test_payment_id", placeholder="pay_...")
+            if st.button("Verify captured payment & issue pending credits", key="appora_reconcile_test_payment"):
+                if not reconcile_order_id.strip() or not reconcile_payment_id.strip():
+                    st.warning("Order ID aur Payment ID dono enter karein.")
+                else:
+                    try:
+                        reconciliation = reconcile_razorpay_test_payment(
+                            reconcile_order_id, reconcile_payment_id, st.session_state.access_token
+                        )
+                        fulfillment = reconciliation.get("fulfillment") or {}
+                        if fulfillment.get("pending"):
+                            st.warning("Payment verify ho gayi, lekin credit fulfillment pending hai. Dobara payment na karein; admin logs check karne honge.")
+                        elif fulfillment.get("status") == "legacy_order_not_eligible":
+                            st.warning("Payment verify hui, lekin yeh order automatic credit fulfillment ke liye eligible nahi hai. Manual review required.")
+                        else:
+                            st.success("Captured Test Payment verify ho gayi. Credit fulfillment process ho gaya; ab Refresh billing and app access dabakar balance aur notifications check karein.")
+                        st.json({"verified": reconciliation.get("verified"), "status": reconciliation.get("status"), "fulfillment": fulfillment})
+                    except Exception as reconciliation_error:
+                        st.error(f"Reconciliation failed: {reconciliation_error}")
 
     st.divider()
     st.divider()
