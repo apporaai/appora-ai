@@ -1,0 +1,100 @@
+name: APPORA Free Plan Encrypted Backup
+
+on:
+  schedule:
+    - cron: "17 19 * * *" # 00:47 IST daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appora-production-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout production branch
+        uses: actions/checkout@v4
+        with:
+          ref: production/appora-production
+
+      - name: Install Supabase CLI and age
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Install age
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes age
+
+      - name: Validate required secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          for name in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_ENCRYPTION_PASSPHRASE; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          if [ "${#BACKUP_ENCRYPTION_PASSPHRASE}" -lt 20 ]; then
+            echo "::error::BACKUP_ENCRYPTION_PASSPHRASE must be at least 20 characters."
+            exit 1
+          fi
+
+      - name: Dump database roles, schema, data and Auth schema
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p backup/database backup/storage
+          supabase db dump --remote="$SUPABASE_DB_URL" --role-only -f backup/database/roles.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" --data-only --use-copy \
+            -x "storage.buckets_vectors" -x "storage.vector_indexes" \
+            -f backup/database/data.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" --schema auth \
+            -f backup/database/auth-schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" --schema auth \
+            --data-only --use-copy -f backup/database/auth-data.sql
+
+      - name: Export Storage objects
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check requests
+          python scripts/backup_supabase_storage.py backup/storage
+
+      - name: Create encrypted archive
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          tar -czf appora-production-backup.tar.gz backup
+          printf '%s\n' "$BACKUP_ENCRYPTION_PASSPHRASE" | \
+            age --passphrase --output appora-production-backup.tar.gz.age \
+            appora-production-backup.tar.gz
+          rm -f appora-production-backup.tar.gz
+          sha256sum appora-production-backup.tar.gz.age > appora-production-backup.sha256
+          test -s appora-production-backup.tar.gz.age
+
+      - name: Upload encrypted backup (7-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: appora-production-backup-${{ github.run_id }}
+          path: |
+            appora-production-backup.tar.gz.age
+            appora-production-backup.sha256
+          retention-days: 7
+          if-no-files-found: error
