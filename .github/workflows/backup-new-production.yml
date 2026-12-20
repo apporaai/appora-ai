@@ -1,0 +1,87 @@
+name: APPORA New Production Daily Backup
+
+on:
+  schedule:
+    # 02:30 India time (21:00 UTC on the previous date)
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appora-new-production-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+    steps:
+      - name: Check required secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in SUPABASE_URL SUPABASE_DB_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_ENCRYPTION_PASSPHRASE; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+          case "$SUPABASE_URL" in
+            https://lotlymyfygupqbfjfwby.supabase.co) echo "Target project URL verified." ;;
+            *) echo "::error::SUPABASE_URL is not the approved New Production project."; exit 1 ;;
+          esac
+
+      - name: Checkout backup scripts
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client and GPG
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client gnupg
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+
+      - name: Create database and Storage backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p backup/database backup/storage
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/data.sql --data-only --use-copy -x storage.buckets_vectors -x storage.vector_indexes -x storage.buckets_analytics
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -c "\\copy (SELECT id, email, phone, created_at, updated_at, email_confirmed_at, phone_confirmed_at, last_sign_in_at, raw_user_meta_data, raw_app_meta_data, is_sso_user, is_anonymous FROM auth.users ORDER BY created_at) TO 'backup/database/auth_users.csv' CSV HEADER"
+          python scripts/backup_storage.py backup/storage
+          printf '%s\n' "project_ref=lotlymyfygupqbfjfwby" "created_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" "database_cli=3.7.0" > backup/MANIFEST.txt
+
+      - name: Encrypt backup archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="APPORA-New-Production-Backup-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
+          tar -czf backup.tar.gz backup
+          printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$archive" backup.tar.gz
+          rm -rf backup backup.tar.gz
+          echo "BACKUP_ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup (7-day rolling retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: appora-new-production-backup-${{ github.run_id }}
+          path: ${{ env.BACKUP_ARCHIVE }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
