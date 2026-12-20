@@ -608,8 +608,9 @@ def render_ai_job_progress(current_user_id):
                     st.rerun(scope="app")
                 active = True
         elif generation_job and generation_job.get("status") == "failed":
-            st.error("❌ App generation poori nahi ho saki. Aapke purane apps safe hain; reserved Credits release kiye jayenge.")
-            st.rerun()
+            st.session_state["appora_generation_job_status"] = "failed"
+            st.session_state["appora_generation_error_notice"] = "❌ App generation poori nahi ho saki. Aapke purane apps safe hain; reserved Credits release kiye jayenge."
+            st.rerun(scope="app")
     except Exception as generation_poll_error:
         active = bool(st.session_state.get("appora_generation_job_id"))
         if active:
@@ -2161,6 +2162,9 @@ if not st.session_state.access_token:
 
     if st.session_state.get("appora_generation_success_notice"):
         st.success(st.session_state.pop("appora_generation_success_notice"))
+
+    if st.session_state.get("appora_generation_error_notice"):
+        st.error(st.session_state.pop("appora_generation_error_notice"))
 
 
     login_tab, signup_tab = st.tabs([
