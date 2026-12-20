@@ -84,9 +84,23 @@ jobs:
         run: |
           set -euo pipefail
           tar -czf appora-production-backup.tar.gz backup
-          printf '%s\n' "$BACKUP_ENCRYPTION_PASSPHRASE" | \
-            age --passphrase --output appora-production-backup.tar.gz.age \
-            appora-production-backup.tar.gz
+          # age reads passphrases from a terminal; Expect supplies it through a
+          # hidden pseudo-terminal without exposing the secret in Actions logs.
+          expect <<'EXPECT_EOF'
+          log_user 0
+          set timeout 120
+          spawn age --passphrase --output appora-production-backup.tar.gz.age appora-production-backup.tar.gz
+          expect {
+            -re {Enter passphrase} {}
+            timeout { exit 124 }
+            eof { exit 1 }
+          }
+          send -- "$env(BACKUP_ENCRYPTION_PASSPHRASE)\\r"
+          expect eof
+          set result [wait]
+          exit [lindex $result 3]
+          EXPECT_EOF
+          echo "Encryption completed."
           rm -f appora-production-backup.tar.gz
           sha256sum appora-production-backup.tar.gz.age > appora-production-backup.sha256
           test -s appora-production-backup.tar.gz.age
