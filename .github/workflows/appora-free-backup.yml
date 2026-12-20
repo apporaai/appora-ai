@@ -30,7 +30,7 @@ jobs:
       - name: Install age
         run: |
           sudo apt-get update
-          sudo apt-get install --yes age
+          sudo apt-get install --yes age expect
 
       - name: Validate required secrets
         env:
