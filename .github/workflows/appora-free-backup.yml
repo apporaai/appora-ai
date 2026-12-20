@@ -95,7 +95,7 @@ jobs:
             timeout { exit 124 }
             eof { exit 1 }
           }
-          send -- "$env(BACKUP_ENCRYPTION_PASSPHRASE)\\r"
+          send -- "$env(BACKUP_ENCRYPTION_PASSPHRASE)\r"
           expect eof
           set result [wait]
           exit [lindex $result 3]
