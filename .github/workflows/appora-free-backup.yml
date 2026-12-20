@@ -57,14 +57,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p backup/database backup/storage
-          supabase db dump --remote="$SUPABASE_DB_URL" --role-only -f backup/database/roles.sql
-          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/database/schema.sql
-          supabase db dump --remote="$SUPABASE_DB_URL" --data-only --use-copy \
+          # Supabase CLI expects postgresql://, while some pooler strings use postgres://.
+          DB_URL="$(printf '%s' "$SUPABASE_DB_URL" | sed 's#^postgres://#postgresql://#')"
+          supabase db dump --remote="$DB_URL" --role-only -f backup/database/roles.sql
+          supabase db dump --remote="$DB_URL" -f backup/database/schema.sql
+          supabase db dump --remote="$DB_URL" --data-only --use-copy \
             -x "storage.buckets_vectors" -x "storage.vector_indexes" \
             -f backup/database/data.sql
-          supabase db dump --remote="$SUPABASE_DB_URL" --schema auth \
+          supabase db dump --remote="$DB_URL" --schema auth \
             -f backup/database/auth-schema.sql
-          supabase db dump --remote="$SUPABASE_DB_URL" --schema auth \
+          supabase db dump --remote="$DB_URL" --schema auth \
             --data-only --use-copy -f backup/database/auth-data.sql
 
       - name: Export Storage objects
