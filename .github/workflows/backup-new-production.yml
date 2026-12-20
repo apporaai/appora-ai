@@ -45,6 +45,14 @@ jobs:
       - name: Checkout backup scripts
         uses: actions/checkout@v4
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependency
+        run: python -m pip install --disable-pip-version-check requests
+
       - name: Install PostgreSQL client and GPG
         run: |
           sudo apt-get update
@@ -68,6 +76,7 @@ jobs:
           printf '%s\n' "project_ref=lotlymyfygupqbfjfwby" "created_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" "database_cli=3.7.0" > backup/MANIFEST.txt
 
       - name: Encrypt backup archive
+        id: encrypt
         shell: bash
         run: |
           set -euo pipefail
@@ -75,13 +84,13 @@ jobs:
           tar -czf backup.tar.gz backup
           printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$archive" backup.tar.gz
           rm -rf backup backup.tar.gz
-          echo "BACKUP_ARCHIVE=$archive" >> "$GITHUB_ENV"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
       - name: Upload encrypted backup (7-day rolling retention)
         uses: actions/upload-artifact@v4
         with:
           name: appora-new-production-backup-${{ github.run_id }}
-          path: ${{ env.BACKUP_ARCHIVE }}
+          path: ${{ steps.encrypt.outputs.archive }}
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
