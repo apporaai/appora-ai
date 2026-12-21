@@ -45,7 +45,7 @@ jobs:
       - name: Install restore utilities
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg postgresql-client jq
+          sudo apt-get install -y gnupg postgresql-client jq unzip
 
       - name: Download latest available encrypted backup artifact
         env:
@@ -114,6 +114,7 @@ jobs:
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/roles.sql
           psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/schema.sql
+          psql -v ON_ERROR_STOP=1 -c "\\copy auth.users(id) FROM 'restore-input/backup/database/auth_users.csv' WITH (FORMAT csv, HEADER true)"
           psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/data.sql
           table_count="$(psql -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")"
           if [ "$table_count" -lt 1 ]; then
