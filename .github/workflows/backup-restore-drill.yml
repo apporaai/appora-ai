@@ -13,7 +13,8 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        image: postgres:15
+        # Match Supabase's PostgreSQL 15 image so Supabase-managed extensions (including supabase_vault) are available.
+        image: supabase/postgres:15.8.1.085
         env:
           POSTGRES_PASSWORD: restore_drill_only
           POSTGRES_DB: appora_restore_drill
