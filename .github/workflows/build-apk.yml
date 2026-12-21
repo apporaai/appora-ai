@@ -9,7 +9,7 @@ on:
       - '.github/workflows/build-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -75,6 +75,16 @@ jobs:
           magic="$(od -An -tx1 -N4 "$apk" | tr -d ' \\n')"
           test "$magic" = "504b0304"
           test "$(stat -c%s "$apk")" -gt 10000
+
+      - name: Publish APPORA APK GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.2
+          name: APPORA AI v1.0.2
+          target_commitish: production/appora-production
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
+          make_latest: true
 
       - name: Upload APPORA APK artifact
         uses: actions/upload-artifact@v4
