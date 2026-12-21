@@ -2112,11 +2112,11 @@ st.markdown("""
 # Public Android APK download button (visible before login)
 st.markdown("""
 <div style="text-align:center;margin:12px 0 22px 0;">
-  <a href="https://github.com/apporaai/appora-ai/releases/download/v1.0.1/app-debug.apk"
+  <a href="https://github.com/apporaai/appora-ai/releases/download/v1.0.2/app-debug.apk"
      style="display:inline-block;background:linear-gradient(90deg,#087cff,#9333ea);color:white;padding:13px 24px;border-radius:12px;text-decoration:none;font-weight:700;font-size:16px;">
      📥 Download APPORA AI Android App (APK)
   </a>
-  <div style="color:#b8c8e8;font-size:13px;margin-top:7px;">Version 1.0.1 • Android</div>
+  <div style="color:#b8c8e8;font-size:13px;margin-top:7px;">Version 1.0.2 • Android</div>
 </div>
 """, unsafe_allow_html=True)
 
