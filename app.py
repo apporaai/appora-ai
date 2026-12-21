@@ -23,7 +23,7 @@ APPORA_ENV = str(os.getenv("APPORA_ENV", "production")).strip().lower()
 
 st.set_page_config(
     page_title="APPORA AI | AI App Builder for Small Businesses in India",
-    page_icon="🚀",
+    page_icon="assets/appora-icon.svg",
     layout="centered"
 )
 
