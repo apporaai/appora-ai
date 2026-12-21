@@ -125,6 +125,22 @@ jobs:
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/roles.sql
           psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/schema.sql
+          # The isolated schema dump may create a minimal auth.users table.
+          # Add every column exported by the backup before importing its CSV.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE auth.users
+            ADD COLUMN IF NOT EXISTS email text,
+            ADD COLUMN IF NOT EXISTS phone text,
+            ADD COLUMN IF NOT EXISTS created_at timestamptz,
+            ADD COLUMN IF NOT EXISTS updated_at timestamptz,
+            ADD COLUMN IF NOT EXISTS email_confirmed_at timestamptz,
+            ADD COLUMN IF NOT EXISTS phone_confirmed_at timestamptz,
+            ADD COLUMN IF NOT EXISTS last_sign_in_at timestamptz,
+            ADD COLUMN IF NOT EXISTS raw_user_meta_data jsonb,
+            ADD COLUMN IF NOT EXISTS raw_app_meta_data jsonb,
+            ADD COLUMN IF NOT EXISTS is_sso_user boolean,
+            ADD COLUMN IF NOT EXISTS is_anonymous boolean;
+          SQL
           psql -v ON_ERROR_STOP=1 -c "\\copy auth.users(id, email, phone, created_at, updated_at, email_confirmed_at, phone_confirmed_at, last_sign_in_at, raw_user_meta_data, raw_app_meta_data, is_sso_user, is_anonymous) FROM 'restore-input/backup/database/auth_users.csv' WITH (FORMAT csv, HEADER true)"
           psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/data.sql
           table_count="$(psql -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")"
