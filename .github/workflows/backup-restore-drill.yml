@@ -21,7 +21,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d appora_restore_drill"
+          --health-cmd "pg_isready -U supabase_admin -d appora_restore_drill"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
@@ -29,7 +29,7 @@ jobs:
       BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
       PGHOST: 127.0.0.1
       PGPORT: 5432
-      PGUSER: postgres
+      PGUSER: supabase_admin
       PGPASSWORD: restore_drill_only
       PGDATABASE: appora_restore_drill
 
