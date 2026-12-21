@@ -149,9 +149,18 @@ jobs:
           # PostgreSQL dumps may use either "auth.users" or unqualified "users"
           # after setting search_path. Remove that duplicate COPY block only.
           awk '
-            /^COPY (auth[.])?users[[:space:]]*\(/ { skip=1; next }
-            skip && /^\.$/ { skip=0; next }
-            !skip { print }
+            {
+              line=tolower($0)
+              if (line ~ /^copy[[:space:]]+("?auth"?[.])?"?users"?[[:space:]]*[(]/) {
+                skip=1
+                next
+              }
+              if (skip && /^\.$/) {
+                skip=0
+                next
+              }
+              if (!skip) print
+            }
           ' restore-input/backup/database/data.sql > restore-input/backup/database/data-restorable.sql
           psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/data-restorable.sql
           table_count="$(psql -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")"
