@@ -148,8 +148,8 @@ jobs:
           # auth.users is restored from the dedicated 12-column CSV above.
           # Remove only its duplicate COPY block from data.sql; retain all other Auth tables/data.
           awk '
-            /^COPY auth[.]users[[:space:]]*\\(/ { skip=1; next }
-            skip && /^\\[.]$/ { skip=0; next }
+            /^COPY auth[.]users[[:space:]]*\(/ { skip=1; next }
+            skip && /^\.$/ { skip=0; next }
             !skip { print }
           ' restore-input/backup/database/data.sql > restore-input/backup/database/data-restorable.sql
           psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/data-restorable.sql
