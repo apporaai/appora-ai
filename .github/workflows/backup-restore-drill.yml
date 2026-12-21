@@ -146,9 +146,10 @@ jobs:
           # The isolated Supabase PostgreSQL 15 image does not recognize it; it is not data or schema.
           sed -i -E '/^[[:space:]]*SET transaction_timeout[[:space:]]*=/d' restore-input/backup/database/data.sql
           # auth.users is restored from the dedicated 12-column CSV above.
-          # Remove only its duplicate COPY block from data.sql; retain all other Auth tables/data.
+          # PostgreSQL dumps may use either "auth.users" or unqualified "users"
+          # after setting search_path. Remove that duplicate COPY block only.
           awk '
-            /^COPY auth[.]users[[:space:]]*\(/ { skip=1; next }
+            /^COPY (auth[.])?users[[:space:]]*\(/ { skip=1; next }
             skip && /^\.$/ { skip=0; next }
             !skip { print }
           ' restore-input/backup/database/data.sql > restore-input/backup/database/data-restorable.sql
