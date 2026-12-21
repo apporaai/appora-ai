@@ -2,16 +2,26 @@ plugins {
     id 'com.android.application'
 }
 
+// Resolve workflow-provided values explicitly before configuring the Android DSL.
+// Gradle Providers guarantee non-null defaults when an optional property is absent.
+def appPackageName = providers.gradleProperty("APP_PACKAGE")
+    .getOrElse("com.appora.customer")
+def appVersionCode = providers.gradleProperty("APP_VERSION_CODE")
+    .getOrElse("1")
+    .toInteger()
+def appVersionName = providers.gradleProperty("APP_VERSION_NAME")
+    .getOrElse("1.0")
+
 android {
     namespace 'com.appora.customer'
     compileSdk 35
 
     defaultConfig {
-        applicationId project.findProperty("APP_PACKAGE") ?: "com.appora.customer"
+        applicationId = appPackageName
         minSdk 23
         targetSdk 35
-        versionCode (project.findProperty("APP_VERSION_CODE") ?: "1").toString().toInteger()
-        versionName (project.findProperty("APP_VERSION_NAME") ?: "1.0").toString()
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 }
 
