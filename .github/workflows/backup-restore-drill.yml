@@ -145,7 +145,14 @@ jobs:
           # Supabase's dump may contain a PostgreSQL 17+ session setting.
           # The isolated Supabase PostgreSQL 15 image does not recognize it; it is not data or schema.
           sed -i -E '/^[[:space:]]*SET transaction_timeout[[:space:]]*=/d' restore-input/backup/database/data.sql
-          psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/data.sql
+          # auth.users is restored from the dedicated 12-column CSV above.
+          # Remove only its duplicate COPY block from data.sql; retain all other Auth tables/data.
+          awk '
+            /^COPY auth[.]users[[:space:]]*\(/ { skip=1; next }
+            skip && /^\.$/ { skip=0; next }
+            !skip { print }
+          ' restore-input/backup/database/data.sql > restore-input/backup/database/data-restorable.sql
+          psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/data-restorable.sql
           table_count="$(psql -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")"
           if [ "$table_count" -lt 1 ]; then
             echo "::error::Restore completed without any user tables."
