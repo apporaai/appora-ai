@@ -1,0 +1,152 @@
+name: APPORA Backup Restore Drill (Isolated)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  restore-drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: restore_drill_only
+          POSTGRES_DB: appora_restore_drill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d appora_restore_drill"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: restore_drill_only
+      PGDATABASE: appora_restore_drill
+
+    steps:
+      - name: Check required secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${BACKUP_ENCRYPTION_PASSPHRASE:-}" ]; then
+            echo "::error::BACKUP_ENCRYPTION_PASSPHRASE is not configured."
+            exit 1
+          fi
+
+      - name: Install restore utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnupg postgresql-client jq unzip
+
+      - name: Download latest available encrypted backup artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="https://api.github.com/repos/$REPOSITORY/actions/artifacts?per_page=100"
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" "$api" -o artifacts.json
+          artifact_id="$(jq -r '[.artifacts[] | select(.name | startswith("appora-new-production-backup-")) | select(.expired == false)] | sort_by(.created_at) | last | .id // empty' artifacts.json)"
+          if [ -z "$artifact_id" ]; then
+            echo "::error::No unexpired APPORA New Production backup artifact was found."
+            exit 1
+          fi
+          curl --fail --silent --show-error -L \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPOSITORY/actions/artifacts/$artifact_id/zip" \
+            -o encrypted-backup-artifact.zip
+          mkdir artifact && unzip -q encrypted-backup-artifact.zip -d artifact
+          archive="$(find artifact -type f -name '*.tar.gz.gpg' -print -quit)"
+          if [ -z "$archive" ]; then
+            echo "::error::Encrypted backup archive was not present in the artifact."
+            exit 1
+          fi
+          cp "$archive" encrypted-backup.tar.gz.gpg
+          echo "Latest unexpired encrypted backup artifact downloaded."
+
+      - name: Decrypt backup in runner temporary storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" | \
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --output backup.tar.gz encrypted-backup.tar.gz.gpg
+          mkdir restore-input
+          tar -xzf backup.tar.gz -C restore-input
+          rm -f backup.tar.gz encrypted-backup.tar.gz.gpg
+          test -s restore-input/backup/MANIFEST.txt
+          grep -qx 'project_ref=lotlymyfygupqbfjfwby' restore-input/backup/MANIFEST.txt
+          test -s restore-input/backup/database/roles.sql
+          test -s restore-input/backup/database/schema.sql
+          test -s restore-input/backup/database/data.sql
+          test -s restore-input/backup/database/auth_users.csv
+          test -s restore-input/backup/storage/storage-manifest.json
+          echo "Decryption and backup manifest checks passed."
+
+      - name: Prepare isolated database compatibility stubs
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE TABLE IF NOT EXISTS auth.users (
+            id uuid PRIMARY KEY
+          );
+          SQL
+          echo "Temporary database is local to this GitHub Actions job; no Supabase connection is configured."
+
+      - name: Restore database roles, schema and data into isolated PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/roles.sql
+          psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/schema.sql
+          psql -v ON_ERROR_STOP=1 -c "\\copy auth.users(id) FROM 'restore-input/backup/database/auth_users.csv' WITH (FORMAT csv, HEADER true)"
+          psql -v ON_ERROR_STOP=1 -f restore-input/backup/database/data.sql
+          table_count="$(psql -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")"
+          if [ "$table_count" -lt 1 ]; then
+            echo "::error::Restore completed without any user tables."
+            exit 1
+          fi
+          echo "Isolated SQL restore passed. User-table count: $table_count"
+
+      - name: Validate Auth export and Storage backup inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import csv, json
+          from pathlib import Path
+          root = Path("restore-input/backup")
+          with (root / "database/auth_users.csv").open(newline="", encoding="utf-8") as f:
+              reader = csv.DictReader(f)
+              required = {"id", "email", "created_at"}
+              if not required.issubset(set(reader.fieldnames or [])):
+                  raise SystemExit("Auth export is missing required columns.")
+              auth_rows = sum(1 for _ in reader)
+          manifest = json.loads((root / "storage/storage-manifest.json").read_text(encoding="utf-8"))
+          expected_objects = sum(int(item.get("objects_downloaded", 0)) for item in manifest)
+          actual_objects = sum(1 for p in (root / "storage").rglob("*") if p.is_file() and p.name != "storage-manifest.json")
+          if actual_objects != expected_objects:
+              raise SystemExit(f"Storage object count mismatch: expected {expected_objects}, found {actual_objects}.")
+          print(f"Auth export structure passed ({auth_rows} rows; no personal data printed).")
+          print(f"Storage file inventory passed ({actual_objects} objects across {len(manifest)} buckets).")
+          PY
+
+      - name: Remove temporary decrypted backup files
+        if: always()
+        run: |
+          rm -rf restore-input artifact encrypted-backup-artifact.zip artifacts.json backup.tar.gz encrypted-backup.tar.gz.gpg
