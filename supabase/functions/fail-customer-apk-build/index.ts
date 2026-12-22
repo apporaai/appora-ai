@@ -27,6 +27,7 @@ Deno.serve(async (req: Request) => {
     }
     const { data: result, error: refundError } = await db.rpc("fail_customer_apk_build_job", { p_job_id: id, p_error_code: "github_workflow_failed" });
     if (refundError) return json({ error: "Unable to fail job and refund Credits" }, 500);
-    return json({ status: result?.status ?? "failed", job_id: id, refunded: result?.refunded ?? false });
+    if (result?.ok !== true) return json({ error: "Failure/refund was not confirmed", reason: result?.reason ?? "unknown" }, 409);
+    return json({ status: result.status, job_id: id, refunded: result.refunded === true });
   } catch (_e) { return json({ error: "Unexpected server error" }, 500); }
 });
