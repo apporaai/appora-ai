@@ -390,12 +390,12 @@ def render_insufficient_credits(error):
     packages = [
         ("₹199 Top-up", 400, "₹199"),
         ("₹299 Top-up", 650, "₹299"),
-        ("Basic Monthly", 800, "₹249/month"),
-        ("Pro Monthly", 1700, "₹499/month"),
-        ("Basic Yearly", 3000, "₹999/year"),
-        ("Business Monthly", 3500, "₹999/month"),
-        ("Pro Yearly", 6500, "₹1,999/year"),
-        ("Business Yearly", 16000, "₹4,999/year"),
+        ("Basic Monthly", 1000, "₹499/month"),
+        ("Pro Monthly", 2200, "₹999/month"),
+        ("Basic Yearly", 2000, "₹999/year"),
+        ("Business Monthly", 5000, "₹1,999/month"),
+        ("Pro Yearly", 4500, "₹1,999/year"),
+        ("Business Yearly", 12500, "₹4,999/year"),
     ]
     suitable = next((item for item in packages if item[1] >= error.shortfall), None)
     if suitable:
@@ -831,12 +831,12 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
         "topup_299": "₹299 top-up — 650 credits",
         "topup_starter": "Legacy Starter top-up — 50 credits",
         "topup_smart": "Smart top-up — 100 credits",
-        "monthly_basic": "Monthly Basic — 800 credits",
-        "monthly_pro": "Monthly Pro — 1,700 credits",
-        "monthly_business": "Monthly Business — 3,500 credits",
-        "yearly_basic": "Yearly Basic — 3,000 credits",
-        "yearly_pro": "Yearly Pro — 6,500 credits",
-        "yearly_business": "Yearly Business — 16,000 credits",
+        "monthly_basic": "Monthly Basic — 1,000 credits",
+        "monthly_pro": "Monthly Pro — 2,200 credits",
+        "monthly_business": "Monthly Business — 5,000 credits",
+        "yearly_basic": "Yearly Basic — 2,000 credits",
+        "yearly_pro": "Yearly Pro — 4,500 credits",
+        "yearly_business": "Yearly Business — 12,500 credits",
     }
     product_name = product_names.get(order.get("product_code"), "APPORA purchase")
     amount_rupees = int(order["amount"]) / 100
@@ -2605,14 +2605,13 @@ else:
         st.rerun()
 
     product_choices = {
-        "topup_99": "₹99 top-up — 200 Credits",
-        "topup_199": "₹199 top-up — 500 Credits",
-        "monthly_basic": "Monthly Basic — 800 Credits — ₹249/month",
-        "monthly_pro": "Monthly Pro — 1,700 Credits — ₹499/month",
-        "monthly_business": "Monthly Business — 3,500 Credits — ₹999/month",
-        "yearly_basic": "Yearly Basic — 3,000 Credits — ₹999/year",
-        "yearly_pro": "Yearly Pro — 6,500 Credits — ₹1,999/year",
-        "yearly_business": "Yearly Business — 16,000 Credits — ₹4,999/year",
+        "topup_199": "₹199 top-up — 400 Credits",
+        "monthly_basic": "Monthly Basic — 1,000 Credits — ₹499/month",
+        "monthly_pro": "Monthly Pro — 2,200 Credits — ₹999/month",
+        "monthly_business": "Monthly Business — 5,000 Credits — ₹1,999/month",
+        "yearly_basic": "Yearly Basic — 2,000 Credits — ₹999/year",
+        "yearly_pro": "Yearly Pro — 4,500 Credits — ₹1,999/year",
+        "yearly_business": "Yearly Business — 12,500 Credits — ₹4,999/year",
     }
     selected_product = st.selectbox(
         "Choose a Staging test product",
