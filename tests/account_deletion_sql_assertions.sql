@@ -242,6 +242,6 @@ begin
   perform public.appora_mark_account_deletion_tombstone(u3);
   delete from auth.users where id=u3;
 end;
-$;
+$$;
 
 rollback;
