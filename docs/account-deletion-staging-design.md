@@ -1,6 +1,6 @@
 # APPORA AI — Customer Account Deletion (Staging Design)
 
-Status: design only; no runtime behavior changed.
+Status: partial implementation committed on the feature branch; not deployed to Staging and not yet safe to advertise as an available customer feature.
 
 Target branch: `feature/account-deletion-staging`
 Base branch: `staging/appora-staging`
@@ -59,3 +59,22 @@ This document is a design specification, not an active deletion mechanism. Do no
 - `appora-ai-credit-billing` verifies the bearer token and user identity, then performs credit reservation/settlement/release and app-save RPC operations.
 - Therefore, a deletion-in-progress guard must be enforced in the trusted database/RPC layer and relevant Edge Function entry points—not only by hiding buttons in Streamlit. Completion callbacks/workers must also be inspected so an already-running job cannot recreate rows or files after deletion begins.
 - No account-deletion Edge Function was present in the Staging function inventory at the time of inspection.
+
+
+## Implemented on the feature branch (not deployed)
+
+- Added `supabase/migrations/20261222100000_staging_account_deletion_write_guard.sql`.
+- Added a minimal private `appora_private.account_deletion_requests` table with request ID, status and timestamps only; it does not copy profile data or store a customer-provided target user ID.
+- Added service-role-only RPCs to record a deletion request and query whether deletion is pending. The request RPC takes the same per-user advisory transaction lock as the database write guard, serializing the request against guarded job/data writes.
+- Added database BEFORE INSERT/UPDATE guards for `user_apps`, AI generation jobs, AI edit jobs, APK build jobs and `appora_app_data`. DELETE remains permitted so a future cleanup worker can remove owned data.
+- Added authenticated Edge Function `request-account-deletion`. It verifies the bearer session and derives the user ID from Supabase Auth; the browser cannot select another account. It returns HTTP 202 and explicitly says cleanup has not completed.
+- Added deletion-state checks to the Staging APK claim and completion Edge Functions. APK completion re-checks after Storage upload and removes the just-uploaded artifact if deletion began during the upload.
+
+## Remaining implementation and safety work
+
+- The migration and Edge Functions above exist only on `feature/account-deletion-staging`; they have not been deployed or run against the Staging Supabase project.
+- The current request endpoint only records a request and activates write guards. It does not yet enumerate/delete Storage objects, clean customer rows, resolve payment-order RESTRICT dependencies, cancel/wait for all in-flight GitHub runs, delete the Supabase Auth user, or mark completion.
+- Review trigger coverage against the complete live Staging schema, especially any tables where user ownership is represented by a column other than `user_id`.
+- Add safe cleanup orchestration and worker cancellation/waiting before enabling the customer-facing request UI.
+- Validate SQL syntax and function permissions in an isolated disposable Supabase environment first. Then test with disposable synthetic Staging accounts only.
+- No Production branch/project, customer data, pricing, credit rules, payment mode, or settings have been changed.
