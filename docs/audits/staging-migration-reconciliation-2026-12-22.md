@@ -419,3 +419,13 @@ Payment retention/anonymization is a policy and accounting decision, not a code-
 - Payment-order UPDATE is deliberately not blocked so an already-created payment can reconcile; new payment-order INSERT is blocked after the deletion request wins the lock. Storage write trigger checks the first customer folder UUID and rejects pending/tombstoned owners.
 - Worker-only failure/refund callbacks set a transaction-local `appora.account_deletion_worker_refund` flag after checking service_role and permit only narrow terminal-failure/refund transitions. Customer writes and successful app saves remain blocked. This exception is security-sensitive and still needs disposable local integration tests covering real concurrent transactions and each allowed transition.
 - This is source review only: the migration is not deployed to Staging, no concurrent runtime test was performed, and no Staging/Production rows or settings were changed. Persistent completed-request history remains unresolved because request rows cascade with Auth deletion; payment-bearing accounts remain blocked pending retention review.
+
+
+## Account-ownership reassignment guard follow-up (2026-12-22)
+
+- A focused source review found that the generic customer write guard inspected only the NEW row's `user_id`. On UPDATE, a service-side path could therefore attempt to move a row out of an account with a pending deletion request, or move a row into an account with deletion pending, without the old owner being checked.
+- Updated the final generic trigger function to inspect both OLD and NEW ownership values on UPDATE, acquire both per-user advisory locks in deterministic UUID order, and reject the update if either owner is pending/tombstoned. The same generic function is used by the attached customer-owned table triggers.
+- Added disposable SQL assertions for both transfer directions using `public.user_apps`: out of a pending-deletion account and into a pending-deletion account. These assertions are included in the existing local Postgres CI job.
+- Commits: migration fix `1779f70ae16c52ea49d53f360d1ba93a6a9c35da`; regression assertions `38fb490225e4573e1193340cf9719e61b368ca8c`.
+- CI was triggered for the latest head and was still running at the time of this note. No pass is claimed until all jobs complete.
+- This remains feature-branch-only. No Staging or Production migration, function, data, secret, cron, merge, or deployment was performed.
