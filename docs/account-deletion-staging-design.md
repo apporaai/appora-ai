@@ -177,3 +177,19 @@ Additional callback corrections:
 
 These changes are feature-branch code only. The migration has not been applied to Staging,
 Edge Functions have not been deployed, and no runtime test is claimed as passed.
+
+
+## Staging migration-history reconciliation blocker
+
+A read-only comparison of the live APPORA-Staging migration history with the SQL files
+present on both the Staging and account-deletion feature branches found multiple
+database-applied migration versions that have no matching SQL file in those branches,
+including the durable AI Edit jobs, APK refund/recovery, and AI reservation foundations.
+Some related migration files also use timestamps that differ from the versions recorded
+in the database.
+
+Before this PR can be deployed, the repository's migration history must be reconciled
+against the actual Staging schema. Do not blindly replay, rename, or recreate those
+migrations: first recover the authoritative SQL from Git history/backups or reconstruct
+and compare it against the live definitions. This is a deployment blocker, not a reason
+to change the live Staging database during this review.
