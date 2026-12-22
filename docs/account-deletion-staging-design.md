@@ -120,3 +120,31 @@ Important: this is a technical proposal, not a conclusion about the exact retent
 - The deletion processor is still not implemented. In particular, it must safely coordinate/cancel in-flight GitHub Actions workers before cleanup, handle reserved credits and job state, recursively remove the user's private Storage prefix, apply a documented payment-record retention/minimization strategy, delete remaining owned rows, revoke sessions as supported, and delete the Auth user last.
 - Important platform limitation: deleting APPORA cloud records cannot erase IndexedDB/local browser copies or previously downloaded HTML/APK files on customer devices.
 - Validation remains pending: no migration deployed, no Edge Function deployed, no SQL runtime test, no TypeScript/Deno checks, and no destructive synthetic-account test have been run. This branch is development-only.
+
+
+## Deletion processor implementation (feature branch only; not deployed)
+
+Added `supabase/functions/process-account-deletion/index.ts` and supporting service-role-only RPCs in the existing Staging migration.
+
+Processor behavior:
+- Requires an internal `APPORA_ACCOUNT_DELETION_WORKER_SECRET` header; it is not a customer-facing endpoint.
+- Atomically claims a request using a five-minute processing lease, so interrupted work can be retried without two workers running concurrently.
+- Checks all three job tables for non-terminal jobs. If any exist, it marks the request failed with `active_jobs_pending` and stops before deleting anything. The customer must submit a fresh request after the jobs finish.
+- Checks payment orders. If any exist, it marks the request failed with `payment_retention_review_required` and stops before deleting Storage or database records. This is intentionally conservative until the retention schema is approved.
+- Recursively lists and removes only the exact `customer-apps/{user_id}/` Storage prefix, in batches. A partial Storage failure leaves the request processing for retry; database cleanup does not begin until Storage removal succeeds.
+- Calls a service-role-only SQL cleanup RPC. The RPC repeats the payment and active-job checks inside the database transaction, then explicitly removes non-FK private reservation/failure-limit rows and customer-owned credit, subscription/entitlement (only when no payment order exists), app, usage, support, notification, profile, and job rows.
+- Creates a tombstone before deleting Auth. Its expiry is based on the latest `auth.sessions.not_after` value, with a 24-hour minimum. The database write gate and Storage SELECT/INSERT/UPDATE policies consult this tombstone so a still-valid old JWT cannot recreate APPORA data or upload new customer-app objects after Auth deletion.
+- Deletes the Supabase Auth user last. If Auth deletion fails, the request remains processing and can be retried; it does not report success.
+
+Important deliberate limitations:
+- Accounts with any payment order are not deleted by this processor yet. The retention/anonymization migration and its accounting/legal approval are still outstanding.
+- Requests with active AI/APK jobs are paused rather than cancelled. The user must re-submit after the jobs become terminal. This avoids unsafe cancellation/refund races.
+- The processor is not automatically invoked by the customer request endpoint. A trusted server-side scheduler/operator must invoke it with the request ID and internal secret after the migration and function have been deployed.
+- The tombstone table stores the user UUID and expiry only, without profile/payment fields, until the maximum session lifetime has passed. A later cleanup job should remove expired tombstones.
+- Local IndexedDB data and previously downloaded HTML/APK files on customer devices remain outside APPORA's remote deletion control.
+
+Validation status:
+- Code and SQL have been committed to `feature/account-deletion-staging` only.
+- No migration has been applied; no Edge Function has been deployed.
+- GitHub reported no workflow runs for the latest commit, so there is no CI/runtime test result yet.
+- SQL syntax/privileges, Deno type-checking, Storage recursion, RLS policy behavior, and destructive tests with a disposable synthetic Staging account remain mandatory before merging or enabling the feature.
