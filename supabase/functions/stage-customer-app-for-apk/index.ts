@@ -54,6 +54,13 @@ Deno.serve(async (req: Request) => {
     if (postUploadCheckError || deletingAfterUpload === true) {
       const { error: removeError } = await admin.storage.from("customer-apps").remove([storagePath]);
       if (removeError) console.error("Could not remove staged HTML during account deletion", removeError.message);
+      const { data: failedJob, error: refundError } = await admin.rpc("fail_customer_apk_build_job", {
+        p_job_id: jobId,
+        p_error_code: postUploadCheckError ? "deletion_status_check_failed" : "account_deletion_started",
+      });
+      if (refundError || !failedJob?.ok) {
+        console.error("Could not confirm APK job failure/refund after staging race", refundError?.message ?? "refund_not_confirmed");
+      }
       return json({ error: postUploadCheckError ? "Unable to verify account status" : "Account deletion is in progress" }, postUploadCheckError ? 503 : 409);
     }
 
