@@ -27,7 +27,7 @@ async function removeUserPrefix(admin: ReturnType<typeof createClient>, userId: 
         if (!name || name === "." || name === ".." || name.includes("/")) throw new Error("storage_path_invalid");
         const fullPath = folder ? folder + "/" + name : name;
         // Storage folder entries have no object id; files have an id.
-        if (entry.id === null) {
+        if (entry.id == null) {
           await walk(fullPath);
         } else {
           files.push(fullPath);
@@ -102,6 +102,14 @@ Deno.serve(async (req: Request) => {
     if (cleanupError || cleanup?.ok !== true) {
       await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "database_cleanup_failed" });
       return json({ error: "Database cleanup could not be confirmed; request remains safely locked for retry" }, 503);
+    }
+
+    // Keep a short-lived tombstone until all existing Auth sessions expire.
+    // Storage RLS and database write guards consult it after the Auth row is gone.
+    const { data: tombstone, error: tombstoneError } = await admin.rpc("appora_mark_account_deletion_tombstone", { p_user_id: userId });
+    if (tombstoneError || tombstone?.ok !== true) {
+      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "session_tombstone_failed" });
+      return json({ error: "Could not secure session revocation; Auth deletion was not attempted" }, 503);
     }
 
     // Auth deletion is deliberately last. Supabase documents that this operation requires service_role.
