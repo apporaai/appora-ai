@@ -124,10 +124,13 @@ begin
   if p_amount > 0 then
     update appora_private.credit_grants
        set remaining_amount = remaining_amount + p_amount
-     where user_id = p_user_id
-       and remaining_amount + p_amount <= granted_amount
-     order by created_at
-     limit 1;
+     where id = (
+       select id from appora_private.credit_grants
+       where user_id = p_user_id
+         and remaining_amount + p_amount <= granted_amount
+       order by created_at
+       limit 1
+     );
     update appora_private.credit_accounts
        set balance = balance + p_amount, updated_at = now()
      where user_id = p_user_id returning balance into v_balance;
