@@ -50,6 +50,8 @@ begin
 
   result := public.appora_request_account_deletion(u1);
   if result->>'status' <> 'requested' then raise exception 'request did not enter requested state: %', result; end if;
+  result := public.appora_claim_account_deletion_request((result->>'request_id')::uuid);
+  if result->>'status' <> 'processing' then raise exception 'payment-bearing deletion request was not claimed: %', result; end if;
 
   -- Direct customer writes and new payment orders are blocked after request.
   begin
@@ -140,6 +142,13 @@ begin
 
   select balance into balance_now from appora_private.credit_accounts where user_id=u1;
   if balance_now <> 300 then raise exception 'Expected 300 refunded Credits, found %', balance_now; end if;
+
+  begin
+    perform public.appora_cleanup_account_deletion_data(u1);
+    raise exception 'expected payment retention review to block deletion';
+  exception when others then
+    if sqlerrm <> 'payment_retention_review_required' then raise; end if;
+  end;
 
   perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',u1::text)::text,true);
   blocked := public.appora_is_account_deletion_blocked();
