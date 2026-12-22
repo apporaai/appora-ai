@@ -112,3 +112,14 @@ These five repository migration stems do not have an exact same-name remote hist
 ## No deployment performed
 
 No Staging or Production schema/data changes, migration pushes/repairs, Edge Function deployments, Vault changes, cron jobs, or PR merge were performed during this audit.
+
+## Follow-up content-drift triage (corrected file-to-record matching)
+
+The file-to-record comparison was rerun with explicit migration-name lookup for each repository filename (rather than relying on array order). The totals remain consistent: 17 byte-normalized exact matches, 5 additional same-name files that become equal after comment/whitespace/case normalization, 15 same-name files that still differ after that heuristic, and 18 remote records with no same-name file. The five heuristic-equal records are:
+- `restore_original_24_hour_topup_validity`
+- `admin_billing_report_private_schema_rpc`
+- `harden_notification_read_state`
+- `launch_pricing_and_signup_welcome_bonus`
+- `grant_customer_notification_read_state_update`
+
+These five are classified as likely formatting/comment-only differences, not proven semantically identical. The remaining 15 same-name cases are true content differences under the heuristic and need SQL-level review. The first eight legacy migrations are exact matches. Critical early billing files (`staging_billing_fulfillment_v1`, `staging_billing_legacy_order_guard`, `staging_billing_summary_rpc`, `staging_billing_fulfillment_balance_fix`, `staging_paid_app_edit_entitlement`) are among the 15 content-different cases; their current repository versions are not interchangeable with the historical applied SQL.
