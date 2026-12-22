@@ -241,3 +241,16 @@ GitHub Actions run 50984033464 completed successfully on 2026-12-22:
 The local fixture uses isolated synthetic users and credit RPC fixtures aligned to the inspected Staging credit RPC definitions. This is not a live Staging test and does not validate Edge Function deployment, real Storage API/RLS behavior, or Auth Admin deletion over the network.
 
 Still required before deployment: reconcile the missing/timestamp-mismatched Staging migration history; obtain accounting/legal approval for payment retention and implement that path; configure the trusted worker invocation/scheduler; add the customer-facing reauthentication/deletion/status UI; and run a disposable synthetic-account end-to-end test in Staging after explicit approval. No live Staging or Production migration/function has been deployed.
+
+
+## Staging migration-history reconciliation blocker
+
+A read-only comparison on 2026-12-22 found 55 applied migration records in the Staging
+project and 42 SQL files in this branch. Only 12 local files have exact version matches.
+The remaining applied versions are either absent or represented by differently timestamped
+local files; 22 timestamped local files do not match a remote version, and the original
+base migrations are stored locally without timestamp prefixes. Several important remote
+versions (including AI Edit durable jobs and APK recovery) have no corresponding local
+migration file. Do not run `supabase db push` or attempt to repair the remote migration
+ledger by renaming files blindly. Reconcile from an authoritative schema/migration snapshot
+and compare each SQL definition before any deployment.
