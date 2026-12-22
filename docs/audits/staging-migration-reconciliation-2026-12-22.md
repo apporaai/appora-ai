@@ -63,7 +63,7 @@ These are live function-definition checks only, not customer transaction tests o
 | 20261216154911 | atomic_ai_generation_save_and_settlement | — | Missing |
 | 20261216154944 | lock_down_atomic_ai_generation_rpc | — | Missing |
 | 20261217015236 | approved_topup_credit_validity_later_of_seven_days_or_plan_expiry | — | Missing |
-| 20261217015615 | restore_original_24_hour_topup_validity | 20261217113000_restore_original_24_hour_topup_validity.sql | Content drift; timestamp differs |
+| 20261217015615 | restore_original_24_hour_topup_validity | 20261217113000_restore_original_24_hour_topup_validity.sql | Formatting/comment-only difference (heuristic normalized equal); timestamp differs |
 | 20261217020334 | safe_release_when_ai_reservation_missing | 20261217133000_safe_release_when_ai_reservation_missing.sql | Exact; timestamp differs |
 | 20261217020502 | fix_ai_credit_refund_ledger_entry_type | 20261217140000_fix_ai_credit_refund_ledger_entry_type.sql | Exact; timestamp differs |
 | 20261217033440 | per_app_ai_edit_failure_limit | 20261217160000_per_app_ai_edit_failure_limit.sql | Content drift; timestamp differs |
@@ -78,18 +78,18 @@ These are live function-definition checks only, not customer transaction tests o
 | 20261217131403 | exclude_usage_metadata_failure_from_customer_counter | — | Missing |
 | 20261217131421 | protect_active_ai_edit_job_reservations | — | Missing |
 | 20261217143741 | serialize_customer_ai_generate_and_edit | — | Missing |
-| 20261217153652 | admin_billing_report_private_schema_rpc | 20261217210000_admin_billing_report_private_schema_rpc.sql | Content drift; timestamp differs |
+| 20261217153652 | admin_billing_report_private_schema_rpc | 20261217210000_admin_billing_report_private_schema_rpc.sql | Formatting/comment-only difference (heuristic normalized equal); timestamp differs |
 | 20261218031910 | apk_build_single_active_job_and_recovery | — | Missing |
 | 20261218065625 | customer_credit_history | 20261218120000_customer_credit_history.sql | Content drift; timestamp differs |
 | 20261218132258 | customer_in_app_notifications | 20261218150000_customer_in_app_notifications.sql | Content drift; timestamp differs |
-| 20261218132344 | harden_notification_read_state | 20261218153000_harden_notification_read_state.sql | Content drift; timestamp differs |
-| 20261219024007 | launch_pricing_and_signup_welcome_bonus | 20261219080900_launch_pricing_and_signup_welcome_bonus.sql | Content drift; timestamp differs |
+| 20261218132344 | harden_notification_read_state | 20261218153000_harden_notification_read_state.sql | Formatting/comment-only difference (heuristic normalized equal); timestamp differs |
+| 20261219024007 | launch_pricing_and_signup_welcome_bonus | 20261219080900_launch_pricing_and_signup_welcome_bonus.sql | Formatting/comment-only difference (heuristic normalized equal); timestamp differs |
 | 20261219090015 | subscription_credit_7_day_grace_and_100_bonus | 20261219090015_subscription_credit_7_day_grace_and_100_bonus.sql | Content drift |
 | 20261219090024 | fix_credit_expiry_accounting | 20261219090024_fix_credit_expiry_accounting.sql | Content drift |
 | 20261219090049 | backfill_signup_bonus_expiry_and_grace_boundary | 20261219090049_backfill_signup_bonus_expiry_and_grace_boundary.sql | Content drift |
 | 20261219090641 | customer_subscription_expiry_and_grace_visibility | 20261219090110_customer_subscription_expiry_and_grace_visibility.sql | Content drift; timestamp differs |
 | 20261219125352 | add_missing_foreign_key_covering_indexes | 20261219125352_add_missing_foreign_key_covering_indexes.sql | Exact |
-| 20261219125737 | grant_customer_notification_read_state_update | 20261219125737_grant_customer_notification_read_state_update.sql | Content drift |
+| 20261219125737 | grant_customer_notification_read_state_update | 20261219125737_grant_customer_notification_read_state_update.sql | Formatting/comment-only difference (heuristic normalized equal) |
 | 20261219131132 | harden_private_schema_function_execute_permissions | 20261219131132_harden_private_schema_function_execute_permissions.sql | Exact |
 
 ## Repository-only migration stems
