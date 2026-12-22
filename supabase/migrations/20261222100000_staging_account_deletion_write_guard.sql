@@ -11,6 +11,7 @@ create table if not exists appora_private.account_deletion_requests (
     check (status in ('requested','processing','completed','failed')),
   requested_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  worker_token uuid,
   completed_at timestamptz,
   last_error_code text
 );
@@ -249,7 +250,7 @@ begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
   select * into v from appora_private.account_deletion_requests where request_id=p_request_id;
   if not found then return jsonb_build_object('ok',false,'reason','request_not_found'); end if;
-  return jsonb_build_object('ok',true,'user_id',v.user_id,'status',v.status,'request_id',v.request_id);
+  return jsonb_build_object('ok',true,'user_id',v.user_id,'status',v.status,'request_id',v.request_id,'worker_token',v.worker_token);
 end;
 $$;
 
@@ -261,7 +262,7 @@ set search_path = ''
 as $$ select appora_private.get_account_deletion_request(p_request_id); $$;
 
 create or replace function appora_private.update_account_deletion_request(
-  p_request_id uuid, p_status text, p_error_code text default null
+  p_request_id uuid, p_status text, p_error_code text default null, p_worker_token uuid default null
 )
 returns jsonb
 language plpgsql
@@ -274,8 +275,12 @@ begin
   if p_status not in ('requested','processing','failed') then raise exception 'invalid_deletion_status'; end if;
   update appora_private.account_deletion_requests
      set status=p_status, updated_at=now(), last_error_code=left(p_error_code,80),
-         completed_at=null
+         completed_at=null,
+         worker_token=case when p_status='processing' then worker_token else null end
    where request_id=p_request_id
+     and status='processing'
+     and worker_token=p_worker_token
+     and p_worker_token is not null
    returning * into v;
   if not found then return jsonb_build_object('ok',false,'reason','request_not_found'); end if;
   return jsonb_build_object('ok',true,'status',v.status,'request_id',v.request_id);
@@ -283,22 +288,22 @@ end;
 $$;
 
 create or replace function public.appora_update_account_deletion_request(
-  p_request_id uuid, p_status text, p_error_code text default null
+  p_request_id uuid, p_status text, p_error_code text default null, p_worker_token uuid default null
 )
 returns jsonb
 language sql
 security definer
 set search_path = ''
-as $$ select appora_private.update_account_deletion_request($1,$2,$3); $$;
+as $ select appora_private.update_account_deletion_request($1,$2,$3,$4); $;
 
 revoke all on function appora_private.get_account_deletion_request(uuid) from public, anon, authenticated;
 revoke all on function public.appora_get_account_deletion_request(uuid) from public, anon, authenticated;
-revoke all on function appora_private.update_account_deletion_request(uuid,text,text) from public, anon, authenticated;
-revoke all on function public.appora_update_account_deletion_request(uuid,text,text) from public, anon, authenticated;
+revoke all on function appora_private.update_account_deletion_request(uuid,text,text,uuid) from public, anon, authenticated;
+revoke all on function public.appora_update_account_deletion_request(uuid,text,text,uuid) from public, anon, authenticated;
 grant execute on function appora_private.get_account_deletion_request(uuid) to service_role;
 grant execute on function public.appora_get_account_deletion_request(uuid) to service_role;
-grant execute on function appora_private.update_account_deletion_request(uuid,text,text) to service_role;
-grant execute on function public.appora_update_account_deletion_request(uuid,text,text) to service_role;
+grant execute on function appora_private.update_account_deletion_request(uuid,text,text,uuid) to service_role;
+grant execute on function public.appora_update_account_deletion_request(uuid,text,text,uuid) to service_role;
 
 
 create or replace function appora_private.claim_account_deletion_request(p_request_id uuid)
@@ -311,7 +316,7 @@ declare v appora_private.account_deletion_requests%rowtype;
 begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
   update appora_private.account_deletion_requests
-     set status='processing', updated_at=now(), last_error_code=null
+     set status='processing', updated_at=now(), last_error_code=null, worker_token=gen_random_uuid()
    where request_id=p_request_id
      and (status='requested' or (status='processing' and updated_at < now()-interval '5 minutes'))
    returning * into v;
@@ -338,7 +343,7 @@ grant execute on function public.appora_claim_account_deletion_request(uuid) to 
 
 -- Refresh the five-minute processing lease during long Storage cleanup. Without
 -- heartbeats, a second queue tick could reclaim a still-running large deletion.
-create or replace function appora_private.touch_account_deletion_request(p_request_id uuid)
+create or replace function appora_private.touch_account_deletion_request(p_request_id uuid,p_worker_token uuid)
 returns boolean
 language plpgsql
 security definer
@@ -349,23 +354,23 @@ begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
   update appora_private.account_deletion_requests
      set updated_at=now()
-   where request_id=p_request_id and status='processing';
+   where request_id=p_request_id and status='processing' and worker_token=p_worker_token and p_worker_token is not null;
   get diagnostics v_count = row_count;
   return v_count=1;
 end;
 $$;
 
-create or replace function public.appora_touch_account_deletion_request(p_request_id uuid)
+create or replace function public.appora_touch_account_deletion_request(p_request_id uuid,p_worker_token uuid)
 returns boolean
 language sql
 security definer
 set search_path = ''
-as $$ select appora_private.touch_account_deletion_request($1); $$;
+as $ select appora_private.touch_account_deletion_request($1,$2); $;
 
-revoke all on function appora_private.touch_account_deletion_request(uuid) from public, anon, authenticated;
-revoke all on function public.appora_touch_account_deletion_request(uuid) from public, anon, authenticated;
-grant execute on function appora_private.touch_account_deletion_request(uuid) to service_role;
-grant execute on function public.appora_touch_account_deletion_request(uuid) to service_role;
+revoke all on function appora_private.touch_account_deletion_request(uuid,uuid) from public, anon, authenticated;
+revoke all on function public.appora_touch_account_deletion_request(uuid,uuid) from public, anon, authenticated;
+grant execute on function appora_private.touch_account_deletion_request(uuid,uuid) to service_role;
+grant execute on function public.appora_touch_account_deletion_request(uuid,uuid) to service_role;
 
 
 -- Retain a short-lived, non-profile tombstone until the maximum Auth session
