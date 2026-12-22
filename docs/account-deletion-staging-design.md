@@ -208,3 +208,10 @@ The APK status endpoint now checks deletion state before creating any new signed
 URLs, so a pending deletion cannot mint fresh APK download links through its service-role
 client. Existing short-lived signed URLs already issued before the request cannot be
 remotely recalled, which should be included in the product's deletion disclosure.
+
+
+Storage race protection is also enforced in the database: a BEFORE INSERT/UPDATE trigger
+on storage.objects extracts the customer UUID from customer-apps object paths, takes the
+same per-user advisory lock as the deletion request, and rejects uploads/renames once
+deletion is pending. The Storage RLS helper separately blocks authenticated reads and
+writes during pending deletion and while a post-deletion tombstone remains active.
