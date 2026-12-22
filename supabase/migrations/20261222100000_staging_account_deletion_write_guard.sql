@@ -973,11 +973,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_new jsonb := to_jsonb(new);
+  v_new jsonb;
   v_old jsonb;
   v_user_id uuid;
   v_worker_refund boolean;
 begin
+  v_new := to_jsonb(new);
   v_user_id := nullif(v_new->>'user_id','')::uuid;
   if v_user_id is null then return new; end if;
 
