@@ -1,5 +1,4 @@
 create schema if not exists appora_private;
-alter table auth.sessions add column if not exists not_after timestamptz;
 
 create table if not exists public.user_apps (
   id uuid primary key default gen_random_uuid(), user_id uuid not null,
