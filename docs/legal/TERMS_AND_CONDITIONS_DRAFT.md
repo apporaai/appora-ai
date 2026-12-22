@@ -1,6 +1,6 @@
 # APPORA AI — Terms & Conditions
 
-**Draft for review — not yet published**  
+**Effective date: 22 December 2026**  
 **Operator:** Mahender Kumar (individual owner/operator)  
 **Support:** apporaai.support@gmail.com  
 **Postal address:** VPO Talwara Khurd, Ellenabad, Sirsa, Haryana, India  
