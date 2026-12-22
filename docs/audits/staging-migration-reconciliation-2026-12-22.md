@@ -123,3 +123,36 @@ The file-to-record comparison was rerun with explicit migration-name lookup for 
 - `grant_customer_notification_read_state_update`
 
 These five are classified as likely formatting/comment-only differences, not proven semantically identical. The remaining 15 same-name cases are true content differences under the heuristic and need SQL-level review. The first eight legacy migrations are exact matches. Critical early billing files (`staging_billing_fulfillment_v1`, `staging_billing_legacy_order_guard`, `staging_billing_summary_rpc`, `staging_billing_fulfillment_balance_fix`, `staging_paid_app_edit_entitlement`) are among the 15 content-different cases; their current repository versions are not interchangeable with the historical applied SQL.
+
+
+## SQL-level review findings — first billing/credit tranche (2026-12-22)
+
+The following findings come from comparing the recovered historical SQL with the feature-branch migration files and inspecting live Staging function definitions. This is source reconciliation only; no SQL was executed against the schema other than read-only catalog queries.
+
+### Confirmed source drift and later-live behavior
+
+1. **Initial billing fulfillment history is materially stale in the repository.** The recovered remote versions of `staging_billing_fulfillment_v1`, `staging_billing_legacy_order_guard`, and `staging_billing_fulfillment_balance_fix` initially contain the old launch-era credit values (monthly Basic 300, Pro 800, Business 2,000; yearly Basic 3,600, Pro 9,600, Business 24,000) and the 7-day top-up fallback. The repository copies have the same old plan values but differ in SQL layout/implementation details. These are historical migrations, not the current pricing contract. Later applied remote migrations changed the fulfillment function; live Staging currently reports the approved launch credit mapping (monthly 800/1,700/3,500; yearly 3,000/6,500/16,000), top-up fallback of 24 hours without an active subscription, and top-up expiry at the active subscription end when one exists. Do not replay any of these old fulfillment migrations.
+
+2. **Billing summary source files are not a safe representation of the whole applied history.** The remote `staging_billing_summary_rpc` establishes the initial `get_billing_summary`; later remote migrations add edit usage, credit history, and subscription-grace visibility. The repository files have content differences. Live Staging currently exposes `latest_subscription`, `grace_deadline`, `grace_active`, recent payments, and recent credit history in the current billing summary definition. This confirms later evolution in the live function, not that the repository migration sequence is replayable.
+
+3. **The 7-day grace migration is significantly misrepresented by the repository filename mapping.** The recovered remote `subscription_credit_7_day_grace_and_100_bonus` contains several function replacements: expiry, credit consumption, AI reservation restoration, billing summary, and payment fulfillment. The repository file with that name contains only the expiry function. Conversely, the repository file `backfill_signup_bonus_expiry_and_grace_boundary` contains additional credit-consumption, restoration, billing-summary, and fulfillment function definitions that are not present in the remote migration with that name. The remote record for that migration contains signup-bonus expiry backfill plus a fulfillment-function replacement. Treat these as migration-history/source-layout drift; do not infer one-to-one replay order from current filenames.
+
+4. **Razorpay webhook SQL has formatting and implementation differences that require exact review.** The remote and repository versions both define the webhook event table and `process_razorpay_webhook_event`, but their function bodies differ in formatting/statement grouping. Live Staging's current definition must be treated as the runtime authority; do not replace it from either historical file. No webhook event or payment row was modified.
+
+5. **Paid app-edit entitlement migration has non-identical SQL source.** Both versions add `used_at` and define `complete_app_edit`; the repository version has compressed SQL and some validation/locking expressions differ at the textual level. The live function currently requires service-role execution, validates app ownership and HTML length, selects an unused matching entitlement with row locking, updates the app, then marks the entitlement used. This is a catalog definition check, not a transaction test.
+
+6. **The AI edit-failure-limit and durable-generation-job migrations remain content-different.** Their live function definitions exist in Staging, including per-app edit limit/provider cooldown behavior and durable generation job completion. These definitions need a separate detailed body/ACL comparison before any migration-history repair proposal.
+
+### Current live Staging behavior markers rechecked
+
+- `fulfill_payment_order`: approved plan credit amounts; 24-hour top-up fallback if no active subscription; top-ups otherwise expire at the active subscription end; grace renewal carries eligible remaining subscription/bonus grants and adds the subscription bonus.
+- `expire_credit_grants`: subscription/yearly/bonus grants use the 7-day grace boundary; top-ups expire at their own expiry.
+- `get_billing_summary`: includes latest subscription grace fields and recent credit history.
+- `complete_app_edit`: service-role guard, ownership check, unused entitlement row lock, app update, entitlement consumption.
+- `check_ai_edit_limit`: per-app failure block and provider cooldown fields are present in the live definition.
+
+These are live catalog/function-definition observations only. They do not verify real payment/webhook processing or customer-facing transaction outcomes.
+
+### Decision
+
+The first tranche confirms that the 15 SQL-content mismatches are not safe to resolve by copying current repository files over the recovered history or by replaying archived statements. Continue with object-by-object live schema and function ACL review, then prepare a migration-history repair plan separately. No Staging writes, migration repair, deployment, merge, or Production action was performed.
