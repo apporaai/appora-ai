@@ -77,3 +77,14 @@ jobs:
         run: python -m unittest tests/test_ai_pricing.py
       - name: Check offline runtime JavaScript and API contract
         run: python tests/check_offline_runtime.py
+      - name: Validate account-deletion SQL statement syntax
+        run: |
+          python -m pip install --disable-pip-version-check pglast
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+
+          migration = Path("supabase/migrations/20261222100000_staging_account_deletion_write_guard.sql")
+          parse_sql(migration.read_text(encoding="utf-8"))
+          print(f"PASS: parsed SQL statements in {migration}")
+          PY
