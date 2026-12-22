@@ -4,7 +4,7 @@ const out=(x:unknown,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BODY=2_200_000;
 async function trusted(t:string,id:string){
-  if(!t||!/^\\d+$/.test(id)) return false;
+  if(!t||!/^[0-9]+$/.test(id)) return false;
   const r=await fetch(`https://api.github.com/repos/apporaai/appora-ai/actions/runs/${id}`,{headers:{Authorization:`Bearer ${t}`,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
   if(!r.ok) return false;
   const x=await r.json();
