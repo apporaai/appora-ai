@@ -157,3 +157,82 @@ begin
   end loop;
 end;
 $$;
+
+
+-- Final database cleanup is deliberately separate from Auth deletion and Storage removal.
+-- It refuses to proceed when payment evidence or active jobs still exist.
+create or replace function appora_private.cleanup_account_deletion_data(p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_active_count integer;
+  v_payment_count integer;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then
+    raise exception 'not_authorized';
+  end if;
+  if p_user_id is null then raise exception 'invalid_user'; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(p_user_id::text, 0));
+
+  if not exists (
+    select 1 from appora_private.account_deletion_requests r
+    where r.user_id = p_user_id and r.status = 'processing'
+  ) then
+    raise exception 'account_deletion_not_processing';
+  end if;
+
+  select count(*) into v_payment_count
+  from public.payment_orders where user_id = p_user_id;
+  if v_payment_count > 0 then raise exception 'payment_retention_review_required'; end if;
+
+  select
+    (select count(*) from public.ai_generation_jobs
+      where user_id=p_user_id and status not in ('succeeded','failed')) +
+    (select count(*) from public.ai_edit_jobs
+      where user_id=p_user_id and status not in ('succeeded','failed')) +
+    (select count(*) from public.apk_build_jobs
+      where user_id=p_user_id and status not in ('completed','failed'))
+  into v_active_count;
+  if v_active_count > 0 then raise exception 'active_jobs_pending'; end if;
+
+  -- These two private tables have user_id but no Auth FK; delete explicitly.
+  delete from appora_private.ai_credit_reservations where user_id=p_user_id;
+  delete from appora_private.ai_edit_failure_limits where user_id=p_user_id;
+
+  -- Remove user-linked financial entitlements/credits only when no payment order
+  -- remains. Payment-bearing accounts are held for the reviewed retention path.
+  delete from appora_private.app_entitlements where user_id=p_user_id;
+  delete from appora_private.billing_subscriptions where user_id=p_user_id;
+  delete from appora_private.credit_ledger where user_id=p_user_id;
+  delete from appora_private.credit_grants where user_id=p_user_id;
+  delete from appora_private.credit_accounts where user_id=p_user_id;
+
+  delete from public.ai_edit_jobs where user_id=p_user_id;
+  delete from public.ai_generation_jobs where user_id=p_user_id;
+  delete from public.apk_build_jobs where user_id=p_user_id;
+  delete from public.ai_usage_events where user_id=p_user_id;
+  delete from public.support_messages where user_id=p_user_id;
+  delete from public.app_notifications where user_id=p_user_id;
+  delete from public.customer_profiles where user_id=p_user_id;
+  delete from public.appora_app_data where user_id=p_user_id;
+  delete from public.user_apps where user_id=p_user_id;
+
+  return jsonb_build_object('ok',true,'status','database_rows_cleaned');
+end;
+$$;
+
+create or replace function public.appora_cleanup_account_deletion_data(p_user_id uuid)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$ select appora_private.cleanup_account_deletion_data(p_user_id); $$;
+
+revoke all on function appora_private.cleanup_account_deletion_data(uuid) from public, anon, authenticated;
+revoke all on function public.appora_cleanup_account_deletion_data(uuid) from public, anon, authenticated;
+grant execute on function appora_private.cleanup_account_deletion_data(uuid) to service_role;
+grant execute on function public.appora_cleanup_account_deletion_data(uuid) to service_role;
