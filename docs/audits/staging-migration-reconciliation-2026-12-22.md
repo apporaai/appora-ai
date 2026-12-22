@@ -429,3 +429,13 @@ Payment retention/anonymization is a policy and accounting decision, not a code-
 - Commits: migration fix `1779f70ae16c52ea49d53f360d1ba93a6a9c35da`; regression assertions `38fb490225e4573e1193340cf9719e61b368ca8c`.
 - CI was triggered for the latest head and was still running at the time of this note. No pass is claimed until all jobs complete.
 - This remains feature-branch-only. No Staging or Production migration, function, data, secret, cron, merge, or deployment was performed.
+
+
+## Account-deletion lease heartbeat follow-up (2026-12-22)
+
+- Review of the queue worker found that the five-minute processing lease could expire while a large Storage prefix was still being traversed or removed. A second queue tick could then reclaim the same still-running request.
+- Added service-role-only `appora_touch_account_deletion_request`, which refreshes `updated_at` only for a request currently in `processing`. The processor now refreshes the lease before Storage cleanup, after each Storage listing page and each removal batch, and after cleanup. It stops safely if the lease can no longer be refreshed.
+- Added a disposable SQL assertion that a claimed processing request can refresh its lease.
+- Commits: migration `e91466634fa03446d2456ea571e8ac7c5429860a`; worker `e44199eab45729705187e0a15c516a829b260078`; SQL assertion `29bdb6dde0e81640a8b20faa9412caa48b5b0118`.
+- CI for the latest head has not yet been confirmed complete. No pass is claimed.
+- Feature branch only; no Staging/Production migration, deployment, merge, data, secret, or cron change.
