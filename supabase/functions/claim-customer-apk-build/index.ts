@@ -31,6 +31,9 @@ Deno.serve(async (req: Request) => {
     const { data: job, error } = await db.from("apk_build_jobs").select("id,user_id,app_id,storage_path,status,created_at").eq("id", jobId).eq("status", "queued").maybeSingle();
     if (error) return json({ error: "Unable to load job" }, 500);
     if (!job) return json({ error: "Job unavailable or already claimed" }, 404);
+    const { data: deleting, error: deletionCheckError } = await db.rpc("appora_is_account_deletion_pending", { p_user_id: job.user_id });
+    if (deletionCheckError) return json({ error: "Unable to verify account status" }, 503);
+    if (deleting === true) return json({ error: "Account deletion is in progress" }, 409);
     // Claim immediately so every later failure can be tied to this trusted run and refunded.
     const { data: claimed, error: ce } = await db.from("apk_build_jobs").update({ status: "building", github_run_id: Number(runId), updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "queued").select("id").maybeSingle();
     if (ce || !claimed) return json({ error: "Job already claimed" }, 409);

@@ -1,0 +1,139 @@
+name: APPORA account deletion staging checks
+
+on:
+  push:
+    branches:
+      - feature/account-deletion-staging
+    paths:
+      - "supabase/functions/**"
+      - "supabase/migrations/**"
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/account-deletion-staging-checks.yml"
+  pull_request:
+    branches:
+      - staging/appora-staging
+    paths:
+      - "supabase/functions/**"
+      - "supabase/migrations/**"
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/account-deletion-staging-checks.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: account-deletion-staging-checks-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  edge-function-types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check account deletion and affected worker functions
+        run: |
+          deno check \
+            supabase/functions/request-account-deletion/index.ts \
+            supabase/functions/process-account-deletion/index.ts \
+            supabase/functions/appora-ai-credit-billing/index.ts \
+            supabase/functions/fail-ai-generation/index.ts \
+            supabase/functions/fail-customer-apk-build/index.ts \
+            supabase/functions/stage-customer-app-for-apk/index.ts \
+            supabase/functions/claim-customer-apk-build/index.ts \
+            supabase/functions/complete-customer-apk-build/index.ts \
+            supabase/functions/ai-edit-job-runner/index.ts \
+            supabase/functions/stage-ai-edit/index.ts \
+            supabase/functions/stage-ai-generation/index.ts \
+            supabase/functions/claim-ai-generation/index.ts \
+            supabase/functions/complete-ai-generation/index.ts \
+            supabase/functions/create-payment-order/index.ts \
+            supabase/functions/complete-app-edit/index.ts \
+            supabase/functions/get-customer-apk-status/index.ts
+  python-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check Python syntax
+        run: python -m py_compile app.py ai_pricing.py appora_cloud_support.py scripts/ai_generation_worker.py scripts/ai_edit_worker.py
+      - name: Test Gemini pricing schedule and credit calculation
+        run: python -m unittest tests/test_ai_pricing.py
+      - name: Check offline runtime JavaScript and API contract
+        run: python tests/check_offline_runtime.py
+      - name: Validate account-deletion SQL statement syntax
+        run: |
+          python -m pip install --disable-pip-version-check pglast
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+
+          paths = [
+              Path("supabase/migrations/20261222100000_staging_account_deletion_write_guard.sql"),
+              Path("scripts/setup_staging_account_deletion_cron.sql"),
+              Path("tests/account_deletion_sql_setup.sql"),
+              Path("tests/account_deletion_sql_assertions.sql"),
+          ]
+          for path in paths:
+              sql = path.read_text(encoding="utf-8")
+              if path.name == "account_deletion_sql_assertions.sql":
+                  sql = sql.split("\n", 1)[1]  # remove the psql \\set directive
+              parse_sql(sql)
+              print(f"PASS: parsed SQL statements in {path}")
+          PY
+
+  account-deletion-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Supabase CLI
+        id: setup-cli
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.7.0
+      - name: Isolate incomplete historical migration chain
+        run: |
+          cp supabase/migrations/20261222100000_staging_account_deletion_write_guard.sql /tmp/account-deletion-migration.sql
+          mv supabase/migrations /tmp/account-deletion-migrations
+          mkdir -p supabase/migrations
+      - name: Start disposable local Supabase stack
+        run: supabase start -x studio,imgproxy,logflare,vector
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Create isolated schema fixtures
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/account_deletion_sql_setup.sql
+      - name: Apply account deletion migration
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f /tmp/account-deletion-migration.sql
+      - name: Test write guards, worker refunds, cleanup and tombstones
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/account_deletion_sql_assertions.sql
+      - name: Stop disposable local Supabase stack
+        if: always() && steps.setup-cli.outcome == 'success'
+        run: timeout 120s supabase stop --no-backup || true

@@ -52,6 +52,9 @@ Deno.serve(async (req) => {
     }
 
     const service = createClient(supabaseUrl, adminKey(), { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: deleting, error: deletionCheckError } = await service.rpc("appora_is_account_deletion_pending", { p_user_id: userId });
+    if (deletionCheckError) return json({ error: "Unable to verify account status" }, 503);
+    if (deleting === true) return json({ error: "Account deletion is in progress; new payments are disabled." }, 409);
     if (appId) {
       const { data: app, error } = await service.from("user_apps").select("id").eq("id", appId).eq("user_id", userId).maybeSingle();
       if (error || !app) return json({ error: "App not found for this account" }, 404);

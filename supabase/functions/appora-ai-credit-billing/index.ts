@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-appora-timestamp, x-appora-nonce, x-appora-signature","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
-function hexToBytes(hex:string):Uint8Array|null{if(!/^[0-9a-f]{64}$/i.test(hex))return null;const out=new Uint8Array(32);for(let i=0;i<32;i++)out[i]=parseInt(hex.slice(i*2,i*2+2),16);return out;}
+function hexToBytes(hex:string):Uint8Array<ArrayBuffer>|null{if(!/^[0-9a-f]{64}$/i.test(hex))return null;const out=new Uint8Array(32);for(let i=0;i<32;i++)out[i]=parseInt(hex.slice(i*2,i*2+2),16);return out;}
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
@@ -25,6 +25,9 @@ Deno.serve(async(req:Request)=>{
   if(!await crypto.subtle.verify("HMAC",key,signature,message))return json({error:"Invalid billing signature."},401);
   const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");if(!serviceKey)return json({error:"Billing service unavailable."},503);
   const admin=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:deleting,error:deletionCheckError}=await admin.rpc("appora_is_account_deletion_pending",{p_user_id:userData.user.id});
+  if(deletionCheckError)return json({error:"Unable to verify account status."},503);
+  if(deleting===true && !["release","recover_stale_reservations"].includes(body.action))return json({error:"Account deletion is in progress."},409);
   if(body.action==="recover_stale_reservations"){
    const {data,error}=await admin.rpc("appora_recover_stale_ai_credit_reservations",{p_user_id:userData.user.id});
    if(error)throw error;
