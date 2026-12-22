@@ -335,3 +335,145 @@ revoke all on function appora_private.claim_account_deletion_request(uuid) from 
 revoke all on function public.appora_claim_account_deletion_request(uuid) from public, anon, authenticated;
 grant execute on function appora_private.claim_account_deletion_request(uuid) to service_role;
 grant execute on function public.appora_claim_account_deletion_request(uuid) to service_role;
+
+
+-- Retain a short-lived, non-profile tombstone until the maximum Auth session
+-- lifetime has passed. This prevents still-valid JWTs from recreating user data
+-- or uploading new customer-app objects after Auth deletion.
+create table if not exists appora_private.account_deletion_tombstones (
+  user_id uuid primary key,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+alter table appora_private.account_deletion_tombstones enable row level security;
+revoke all on appora_private.account_deletion_tombstones from public, anon, authenticated, service_role;
+grant usage on schema appora_private to service_role;
+
+create or replace function appora_private.mark_account_deletion_tombstone(p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_expiry timestamptz;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
+  if p_user_id is null then raise exception 'invalid_user'; end if;
+  select greatest(coalesce(max(s.not_after), now()), now()+interval '24 hours')
+    into v_expiry from auth.sessions s where s.user_id=p_user_id;
+  insert into appora_private.account_deletion_tombstones(user_id,expires_at)
+  values(p_user_id,v_expiry)
+  on conflict(user_id) do update set expires_at=greatest(
+    appora_private.account_deletion_tombstones.expires_at,excluded.expires_at
+  );
+  return jsonb_build_object('ok',true,'expires_at',v_expiry);
+end;
+$$;
+
+create or replace function public.appora_mark_account_deletion_tombstone(p_user_id uuid)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$ select appora_private.mark_account_deletion_tombstone($1); $$;
+
+create or replace function public.appora_is_account_deletion_blocked()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select auth.uid() is not null and exists (
+    select 1 from appora_private.account_deletion_tombstones t
+    where t.user_id=auth.uid() and t.expires_at>now()
+  );
+$$;
+
+create or replace function appora_private.is_account_deletion_pending(p_user_id uuid)
+returns boolean
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from appora_private.account_deletion_requests r
+    where r.user_id=p_user_id and r.status in ('requested','processing')
+  ) or exists (
+    select 1 from appora_private.account_deletion_tombstones t
+    where t.user_id=p_user_id and t.expires_at>now()
+  );
+$$;
+
+create or replace function appora_private.guard_account_deletion_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_user_id uuid;
+begin
+  v_user_id := nullif(to_jsonb(new)->>'user_id','')::uuid;
+  if v_user_id is null then return new; end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
+  if appora_private.is_account_deletion_pending(v_user_id) then
+    raise exception using errcode = '55000', message = 'account_deletion_in_progress';
+  end if;
+  return new;
+end;
+$$;
+
+-- Existing per-user Storage policies must also reject requests carrying a
+-- still-valid JWT for a deleted account.
+create or replace function public.appora_is_account_deletion_blocked()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select auth.uid() is not null and exists (
+    select 1 from appora_private.account_deletion_tombstones t
+    where t.user_id=auth.uid() and t.expires_at>now()
+  );
+$$;
+
+revoke all on function appora_private.mark_account_deletion_tombstone(uuid) from public, anon, authenticated;
+revoke all on function public.appora_mark_account_deletion_tombstone(uuid) from public, anon, authenticated;
+revoke all on function public.appora_is_account_deletion_blocked() from public, anon;
+grant execute on function appora_private.mark_account_deletion_tombstone(uuid) to service_role;
+grant execute on function public.appora_mark_account_deletion_tombstone(uuid) to service_role;
+grant execute on function public.appora_is_account_deletion_blocked() to authenticated;
+
+drop policy if exists customer_apps_insert_own_folder on storage.objects;
+create policy customer_apps_insert_own_folder on storage.objects
+for insert to authenticated
+with check (
+  bucket_id='customer-apps'
+  and (storage.foldername(name))[1]=(select auth.uid())::text
+  and not public.appora_is_account_deletion_blocked()
+);
+
+drop policy if exists customer_apps_select_own_folder on storage.objects;
+create policy customer_apps_select_own_folder on storage.objects
+for select to authenticated
+using (
+  bucket_id='customer-apps'
+  and (storage.foldername(name))[1]=(select auth.uid())::text
+  and not public.appora_is_account_deletion_blocked()
+);
+
+drop policy if exists customer_apps_update_own_folder on storage.objects;
+create policy customer_apps_update_own_folder on storage.objects
+for update to authenticated
+using (
+  bucket_id='customer-apps'
+  and (storage.foldername(name))[1]=(select auth.uid())::text
+  and not public.appora_is_account_deletion_blocked()
+)
+with check (
+  bucket_id='customer-apps'
+  and (storage.foldername(name))[1]=(select auth.uid())::text
+  and not public.appora_is_account_deletion_blocked()
+);
