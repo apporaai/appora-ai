@@ -447,3 +447,13 @@ Payment retention/anonymization is a policy and accounting decision, not a code-
 - Added a dedicated non-pending user's seed row before both transfer-direction tests and remove it afterward. This makes the inbound UPDATE target a real row and ensures the trigger's OLD/NEW owner checks are exercised. No production/staging data is involved; the test runs in the disposable local CI database.
 - Test correction commit: `a75287a9ece57ffe72fddb651ca3d0efedb1d476`.
 - CI for this correction is pending; no pass is claimed.
+
+
+## Deletion worker lease ownership hardening (2026-12-22)
+
+- A deeper review found that a heartbeat keyed only by request ID could let an old worker refresh a request after its five-minute lease had been reclaimed by a newer worker.
+- Added a unique `worker_token` per atomic claim. Claim returns the token; heartbeat and worker status updates require the exact token and a currently processing request. A stale worker therefore cannot refresh the new worker's lease or mark the request failed/processing after losing ownership.
+- The processor now passes the claim token to heartbeat and every request-status update. SQL assertions verify the current token refreshes the lease and a random/stale token is rejected.
+- Commits: token schema/RPC `6bb10bd45c1661d38667844d34c4ef26a17e6eb9`; worker integration `176e616834d776843f2466e50aef3ee6b9a53b41`; token test `02bb205e145797f000e0e59bd9a5b40e992fb4c5`; wrapper quoting correction `2b2470588c3d474e514e2273c8d832d29bb707c9`.
+- CI for the latest migration commit has been queued; no pass is claimed yet.
+- Feature branch only. No Staging or Production migration, deployment, merge, customer data, secrets, cron or payment action.
