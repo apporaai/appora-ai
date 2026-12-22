@@ -78,3 +78,14 @@ This document is a design specification, not an active deletion mechanism. Do no
 - Add safe cleanup orchestration and worker cancellation/waiting before enabling the customer-facing request UI.
 - Validate SQL syntax and function permissions in an isolated disposable Supabase environment first. Then test with disposable synthetic Staging accounts only.
 - No Production branch/project, customer data, pricing, credit rules, payment mode, or settings have been changed.
+
+
+## Follow-up review (2026-12-22)
+
+- Confirmed the Staging schema contains the five original guarded tables and that each has a `user_id` column.
+- Expanded the pending-deletion gate to the remaining mutable customer-owned profile, support, notification, AI usage, and credit tables. Payment orders and billing subscriptions remain excluded so payment reconciliation can finish and financial evidence is retained.
+- Added pending-deletion checks to the Staging AI Generate, AI Edit, and credit-billing Edge Function entry points, in addition to the authenticated deletion-request endpoint and APK worker checks.
+- The account-deletion request endpoint still only records a request and returns HTTP 202; it does not claim that deletion is complete.
+- The deletion processor is still not implemented. In particular, it must safely coordinate/cancel in-flight GitHub Actions workers before cleanup, handle reserved credits and job state, recursively remove the user's private Storage prefix, apply a documented payment-record retention/minimization strategy, delete remaining owned rows, revoke sessions as supported, and delete the Auth user last.
+- Important platform limitation: deleting APPORA cloud records cannot erase IndexedDB/local browser copies or previously downloaded HTML/APK files on customer devices.
+- Validation remains pending: no migration deployed, no Edge Function deployed, no SQL runtime test, no TypeScript/Deno checks, and no destructive synthetic-account test have been run. This branch is development-only.
