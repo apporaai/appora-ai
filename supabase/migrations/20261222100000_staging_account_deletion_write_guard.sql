@@ -299,3 +299,39 @@ grant execute on function appora_private.get_account_deletion_request(uuid) to s
 grant execute on function public.appora_get_account_deletion_request(uuid) to service_role;
 grant execute on function appora_private.update_account_deletion_request(uuid,text,text) to service_role;
 grant execute on function public.appora_update_account_deletion_request(uuid,text,text) to service_role;
+
+
+create or replace function appora_private.claim_account_deletion_request(p_request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v appora_private.account_deletion_requests%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
+  update appora_private.account_deletion_requests
+     set status='processing', updated_at=now(), last_error_code=null
+   where request_id=p_request_id
+     and (status='requested' or (status='processing' and updated_at < now()-interval '5 minutes'))
+   returning * into v;
+  if not found then
+    select * into v from appora_private.account_deletion_requests where request_id=p_request_id;
+    if not found then return jsonb_build_object('ok',false,'reason','request_not_found'); end if;
+    return jsonb_build_object('ok',false,'reason','already_processing','status',v.status);
+  end if;
+  return jsonb_build_object('ok',true,'user_id',v.user_id,'status',v.status,'request_id',v.request_id);
+end;
+$$;
+
+create or replace function public.appora_claim_account_deletion_request(p_request_id uuid)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$ select appora_private.claim_account_deletion_request($1); $$;
+
+revoke all on function appora_private.claim_account_deletion_request(uuid) from public, anon, authenticated;
+revoke all on function public.appora_claim_account_deletion_request(uuid) from public, anon, authenticated;
+grant execute on function appora_private.claim_account_deletion_request(uuid) to service_role;
+grant execute on function public.appora_claim_account_deletion_request(uuid) to service_role;
