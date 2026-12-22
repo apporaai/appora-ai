@@ -16,6 +16,9 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => null), appId = body?.app_id;
     if (typeof appId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(appId)) return json({ error: "Valid app_id required" }, 400);
     const admin = createClient(url, service, { auth: { persistSession: false } });
+    const { data: deletingBeforeStage, error: deletionCheckError } = await admin.rpc("appora_is_account_deletion_pending", { p_user_id: user.user.id });
+    if (deletionCheckError) return json({ error: "Unable to verify account status" }, 503);
+    if (deletingBeforeStage === true) return json({ error: "Account deletion is in progress" }, 409);
     const { data: app, error: appError } = await admin.from("user_apps").select("id,app_name,html_content,updated_at").eq("id", appId).eq("user_id", user.user.id).maybeSingle();
     if (appError) return json({ error: "Unable to verify app ownership" }, 500);
     if (!app || typeof app.html_content !== "string" || app.html_content.length < 20) return json({ error: "App not found or HTML invalid" }, 404);
@@ -43,6 +46,15 @@ Deno.serve(async (req: Request) => {
     if (uploadError) {
       await admin.rpc("fail_customer_apk_build_job", { p_job_id: jobId, p_error_code: "html_stage_failed" });
       return json({ error: "Unable to stage app HTML; reserved Credits have been refunded." }, 500);
+    }
+
+    // The deletion request may have started while the HTML upload was in flight.
+    // Remove this user's staged object and do not dispatch a new runner in that case.
+    const { data: deletingAfterUpload, error: postUploadCheckError } = await admin.rpc("appora_is_account_deletion_pending", { p_user_id: user.user.id });
+    if (postUploadCheckError || deletingAfterUpload === true) {
+      const { error: removeError } = await admin.storage.from("customer-apps").remove([storagePath]);
+      if (removeError) console.error("Could not remove staged HTML during account deletion", removeError.message);
+      return json({ error: postUploadCheckError ? "Unable to verify account status" : "Account deletion is in progress" }, postUploadCheckError ? 503 : 409);
     }
 
     const dispatch = await fetch("https://api.github.com/repos/apporaai/appora-ai/actions/workflows/customer-apk-build-staging.yml/dispatches", { method: "POST", headers: { Authorization: `Bearer ${gh}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" }, body: JSON.stringify({ ref: "staging/appora-staging", inputs: { job_id: jobId } }) });
