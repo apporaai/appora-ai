@@ -9,6 +9,18 @@ from appora_cloud_support import inject_appora_cloud_support
 BASE=os.environ["SUPABASE_URL"].rstrip("/")+"/functions/v1"
 JOB_ID=os.environ["JOB_ID"];RUN_ID=os.environ["RUN_ID"];GH_TOKEN=os.environ["GH_TOKEN"];API=os.environ["GEMINI_API_KEY"]
 H={"x-github-token":GH_TOKEN,"x-github-run-id":RUN_ID,"Content-Type":"application/json"}
+def safe_provider_status(exc):
+ value=getattr(exc,"code",None) or getattr(exc,"status_code",None) or getattr(exc,"http_status",None)
+ try:
+  status=int(value)
+  return status if 100<=status<=599 else None
+ except (TypeError,ValueError):
+  return None
+def retryable_provider_error(exc):
+ status=safe_provider_status(exc)
+ if status in (429,500,502,503,504):return True
+ msg=str(exc).lower()
+ return any(x in msg for x in ("429","503","502","500","504","timeout","temporarily unavailable","resource_exhausted"))
 def post(payload,timeout=120):
  r=requests.post(BASE+"/ai-edit-job-runner",headers=H,json=payload,timeout=timeout)
  try:d=r.json()
@@ -35,8 +47,10 @@ def main():
    response=client.models.generate_content(model="gemini-3.8-flash",contents=job["prompt"],config={"max_output_tokens":65536})
    break
   except Exception as e:
-   msg=str(e).lower()
-   if attempt==0 and any(x in msg for x in ("429","503","502","500","timeout","temporarily unavailable","resource_exhausted")):time.sleep(8);continue
+   status=safe_provider_status(e)
+   retryable=retryable_provider_error(e)
+   print(f"AI_EDIT_PROVIDER_ERROR attempt={attempt+1} exception_type={type(e).__name__[:80]} http_status={status if status is not None else 'unknown'} retryable={str(retryable).lower()}",flush=True)
+   if attempt==0 and retryable:time.sleep(8);continue
    raise
  # Continue only when Gemini explicitly reports MAX_TOKENS. Keep every provider response
  # in the conversation so the model can continue from the exact cutoff. Aggregate usage
@@ -92,8 +106,9 @@ def main():
 if __name__=="__main__":
  try:main()
  except Exception as e:
+  status=safe_provider_status(e)
   msg=str(e).lower()
-  code="provider_temporary_failure" if any(x in msg for x in ("429","503","502","500","timeout","temporarily unavailable")) else str(e).split(":")[0][:80]
+  code="provider_temporary_failure" if retryable_provider_error(e) else str(e).split(":")[0][:80]
   try:post({"action":"fail","job_id":JOB_ID,"error_code":code})
   except Exception:pass
-  print("APPORA AI Edit failed safely; diagnostic_code="+code,flush=True);sys.exit(1)
+  print(f"APPORA AI Edit failed safely; diagnostic_code={code} exception_type={type(e).__name__[:80]} http_status={status if status is not None else 'unknown'}",flush=True);sys.exit(1)
