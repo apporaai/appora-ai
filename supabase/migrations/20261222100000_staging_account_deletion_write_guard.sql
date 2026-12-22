@@ -329,12 +329,43 @@ returns jsonb
 language sql
 security definer
 set search_path = ''
-as $$ select appora_private.claim_account_deletion_request($1); $$;
+as $ select appora_private.claim_account_deletion_request($1); $;
 
 revoke all on function appora_private.claim_account_deletion_request(uuid) from public, anon, authenticated;
 revoke all on function public.appora_claim_account_deletion_request(uuid) from public, anon, authenticated;
 grant execute on function appora_private.claim_account_deletion_request(uuid) to service_role;
 grant execute on function public.appora_claim_account_deletion_request(uuid) to service_role;
+
+-- Refresh the five-minute processing lease during long Storage cleanup. Without
+-- heartbeats, a second queue tick could reclaim a still-running large deletion.
+create or replace function appora_private.touch_account_deletion_request(p_request_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare v_count integer;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
+  update appora_private.account_deletion_requests
+     set updated_at=now()
+   where request_id=p_request_id and status='processing';
+  get diagnostics v_count = row_count;
+  return v_count=1;
+end;
+$;
+
+create or replace function public.appora_touch_account_deletion_request(p_request_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $ select appora_private.touch_account_deletion_request($1); $;
+
+revoke all on function appora_private.touch_account_deletion_request(uuid) from public, anon, authenticated;
+revoke all on function public.appora_touch_account_deletion_request(uuid) from public, anon, authenticated;
+grant execute on function appora_private.touch_account_deletion_request(uuid) to service_role;
+grant execute on function public.appora_touch_account_deletion_request(uuid) to service_role;
 
 
 -- Retain a short-lived, non-profile tombstone until the maximum Auth session
