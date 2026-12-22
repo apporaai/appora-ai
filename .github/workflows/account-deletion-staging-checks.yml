@@ -57,7 +57,8 @@ jobs:
             supabase/functions/claim-ai-generation/index.ts \
             supabase/functions/complete-ai-generation/index.ts \
             supabase/functions/create-payment-order/index.ts \
-            supabase/functions/complete-app-edit/index.ts
+            supabase/functions/complete-app-edit/index.ts \
+            supabase/functions/get-customer-apk-status/index.ts
   python-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 10
