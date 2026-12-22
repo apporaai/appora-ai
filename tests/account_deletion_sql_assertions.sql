@@ -85,6 +85,11 @@ begin
     raise exception 'expected user_apps update to be blocked';
   exception when sqlstate '55000' then null; end;
 
+  -- Seed a row owned by the non-pending user so the inbound-transfer UPDATE
+  -- affects a real row (an UPDATE matching zero rows is not a guard test).
+  insert into public.user_apps(user_id,app_name,app_idea,html_content)
+  values(u2,'Transfer test','test','<html></html>');
+
   -- A row must not be reassigned away from a deleting user to evade cleanup.
   begin
     update public.user_apps set user_id=u2 where user_id=u1;
@@ -96,6 +101,7 @@ begin
     update public.user_apps set user_id=u1 where user_id=u2;
     raise exception 'expected user ownership transfer into pending account to be blocked';
   exception when sqlstate '55000' then null; end;
+  delete from public.user_apps where user_id=u2 and app_name='Transfer test';
 
   begin
     insert into public.appora_app_data(user_id,app_id,record_key,record_data)
