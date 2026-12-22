@@ -64,6 +64,12 @@ Deno.serve(async (req: Request) => {
     if (!url || !service) return json({ error: "Worker configuration unavailable" }, 503);
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
+    const { error: tombstoneCleanupError } = await admin.rpc("appora_cleanup_expired_account_deletion_tombstones");
+    if (tombstoneCleanupError) {
+      // This maintenance step is non-blocking; active tombstones remain in force.
+      console.error("Expired account-deletion tombstone cleanup skipped", tombstoneCleanupError.message);
+    }
+
     // Empty-body invocation is the scheduled queue mode. It discovers a small,
     // bounded batch and calls the same endpoint once per request. Every child call
     // is independently authenticated and the DB claim RPC prevents double work.
@@ -92,12 +98,6 @@ Deno.serve(async (req: Request) => {
       }
       return json({ ok: true, processed: results.length, results });
     }
-    const { error: tombstoneCleanupError } = await admin.rpc("appora_cleanup_expired_account_deletion_tombstones");
-    if (tombstoneCleanupError) {
-      // This maintenance step is non-blocking; active tombstones remain in force.
-      console.error("Expired account-deletion tombstone cleanup skipped", tombstoneCleanupError.message);
-    }
-
     const { data: claim, error: claimError } = await admin.rpc("appora_claim_account_deletion_request", { p_request_id: requestId });
     if (claimError) return json({ error: "Unable to claim deletion request" }, 503);
     if (!claim?.ok) return json({ error: claim?.reason === "already_processing" ? "Deletion is already being processed" : "Deletion request not found" }, claim?.reason === "already_processing" ? 409 : 404);
