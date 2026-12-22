@@ -61,6 +61,11 @@ Deno.serve(async (req: Request) => {
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     if (!url || !service) return json({ error: "Worker configuration unavailable" }, 503);
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error: tombstoneCleanupError } = await admin.rpc("appora_cleanup_expired_account_deletion_tombstones");
+    if (tombstoneCleanupError) {
+      // This maintenance step is non-blocking; active tombstones remain in force.
+      console.error("Expired account-deletion tombstone cleanup skipped", tombstoneCleanupError.message);
+    }
 
     const { data: claim, error: claimError } = await admin.rpc("appora_claim_account_deletion_request", { p_request_id: requestId });
     if (claimError) return json({ error: "Unable to claim deletion request" }, 503);
