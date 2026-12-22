@@ -353,7 +353,7 @@ declare v_count integer;
 begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
   update appora_private.account_deletion_requests
-     set updated_at=now()
+     set updated_at=clock_timestamp()
    where request_id=p_request_id and status='processing' and worker_token=p_worker_token and p_worker_token is not null;
   get diagnostics v_count = row_count;
   return v_count=1;
