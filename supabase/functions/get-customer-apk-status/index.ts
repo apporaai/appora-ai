@@ -42,6 +42,11 @@ Deno.serve(async (req: Request) => {
     const appId = body?.app_id;
     if (!validUuid(jobId) && !validUuid(appId)) return json({ error: "A valid job_id or app_id is required" }, 400);
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+    const { data: deleting, error: deletionCheckError } = await admin.rpc("appora_is_account_deletion_pending", {
+      p_user_id: authData.user.id,
+    });
+    if (deletionCheckError) return json({ error: "Unable to verify account status" }, 503);
+    if (deleting === true) return json({ error: "Account deletion is in progress; APK downloads are disabled." }, 409);
     const base = () => admin.from("apk_build_jobs")
       .select("id,app_id,status,apk_storage_path,created_at,updated_at,credits_charged,credits_refunded")
       .eq("user_id", authData.user.id);
