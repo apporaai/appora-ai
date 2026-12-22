@@ -349,3 +349,17 @@ The source difference is documented; live Staging's later hardened read-state be
 ### Review boundary
 
 These observations are current function-definition/catalog checks, not runtime worker impersonation tests or a fresh end-to-end Generate/Edit transaction test. Previously passed customer Generate/Edit tests are not being repeated. The current review did not read customer job rows, usage rows, or credit balances and did not modify any records. No migration write/repair, deployment, merge, or Production action occurred.
+
+
+## SQL-level review findings — legacy order guard and payment-retention boundary (read-only, 2026-12-22)
+
+### Legacy order guard is a historical fulfillment snapshot, not a live guard trigger
+
+- Recovered remote migration `staging_billing_legacy_order_guard` and repository file `20261216090623_staging_billing_legacy_order_guard.sql` contain the same earlier `fulfill_payment_order` implementation, including old plan credits (monthly 300/800/2,000; yearly 3,600/9,600/24,000), old bonus amounts and top-up validity of at least seven days. It is not a separate payment-order trigger: live Staging has no user-defined trigger on `public.payment_orders`.
+- The current live `public.fulfill_payment_order` has superseded those mappings and now contains approved monthly/yearly credit amounts, 100 subscription bonus, top-up active-subscription/24-hour fallback, 7-day subscription grace carry-forward, account locking and expiry processing, while preserving the service-role-only execution boundary and `fulfillment_enabled` gate. The historical file must not be replayed.
+- Live payment-order fields include direct `user_id` (NOT NULL), provider order/payment IDs, non-null `receipt`, amount/currency, signature/capture state, fulfillment status and timestamps. There is no safe direct delete path: the user FK is RESTRICT and subscription/entitlement rows reference payment orders with RESTRICT. The existing account-deletion worker correctly blocks any account with payment orders before deleting storage or customer records.
+- No payment-order rows or provider identifiers were read; the audit inspected only column metadata, constraints already established in the schema review, trigger catalog (no user-defined payment-order triggers), and function definitions. No payment, order, entitlement, or credit record was changed.
+
+### Account deletion decision still required
+
+Payment retention/anonymization is a policy and accounting decision, not a code-only cleanup. Before permitting deletion for payment-bearing accounts, APPORA needs an India-qualified accountant/legal review to determine required retention period and minimum retained fields, whether direct user linkage and receipt may be anonymized, how Razorpay reconciliation evidence must remain verifiable, and how subscriptions/entitlements referencing the retained order are handled. Until that is approved and implemented with tests, keep the conservative blocker; do not relax it or change `payment_orders.user_id` / `receipt` constraints as part of this audit.
