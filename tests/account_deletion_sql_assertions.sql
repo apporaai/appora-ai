@@ -85,6 +85,18 @@ begin
     raise exception 'expected user_apps update to be blocked';
   exception when sqlstate '55000' then null; end;
 
+  -- A row must not be reassigned away from a deleting user to evade cleanup.
+  begin
+    update public.user_apps set user_id=u2 where user_id=u1;
+    raise exception 'expected user ownership transfer out of pending account to be blocked';
+  exception when sqlstate '55000' then null; end;
+
+  -- A row must not be reassigned into an account whose deletion is pending.
+  begin
+    update public.user_apps set user_id=u1 where user_id=u2;
+    raise exception 'expected user ownership transfer into pending account to be blocked';
+  exception when sqlstate '55000' then null; end;
+
   begin
     insert into public.appora_app_data(user_id,app_id,record_key,record_data)
     values(u1,gen_random_uuid(),'blocked','{}');
