@@ -836,3 +836,26 @@ drop trigger if exists guard_account_deletion_payment_order_insert on public.pay
 create trigger guard_account_deletion_payment_order_insert
 before insert on public.payment_orders
 for each row execute function appora_private.guard_account_deletion_payment_order_insert();
+
+
+-- Storage policies must reject the old authenticated session during the
+-- pending-request window as well as after Auth deletion, when only the
+-- tombstone remains.
+create or replace function public.appora_is_account_deletion_blocked()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select auth.uid() is not null and (
+    exists (
+      select 1 from appora_private.account_deletion_requests r
+      where r.user_id=auth.uid() and r.status in ('requested','processing')
+    )
+    or exists (
+      select 1 from appora_private.account_deletion_tombstones t
+      where t.user_id=auth.uid() and t.expires_at>now()
+    )
+  );
+$$;
