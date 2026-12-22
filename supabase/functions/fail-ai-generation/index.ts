@@ -5,7 +5,7 @@ const uuid=(v:unknown)=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9
 async function trusted(token:string,runId:string){
  const r=await fetch(`https://api.github.com/repos/apporaai/appora-ai/actions/runs/${runId}`,{headers:{Authorization:`Bearer ${token}`,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
  if(!r.ok)return false;const x=await r.json();
- return x.repository?.full_name==="apporaai/appora-ai"&&x.event==="workflow_dispatch"&&x.head_branch==="staging/appora-staging"&&x.path===".github/workflows/customer-apk-build.yml";
+ return x.repository?.full_name==="apporaai/appora-ai"&&x.event==="workflow_dispatch"&&x.head_branch==="staging/appora-staging"&&x.path===".github/workflows/ai-generation-staging.yml";
 }
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
