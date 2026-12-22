@@ -215,3 +215,8 @@ The non-empty search_path on the three AI edit-limit helpers was checked against
 ### Status of this tranche
 
 This review identifies one missing same-purpose repository source file (`add_ai_edit_provider_cooldown`), one differently named repository file that maps to the remote serialization migration, and multiple later applied changes that explain why the live definitions differ from base migration files. These findings improve the historical mapping but do not constitute a migration-repair approval. No SQL writes, migrations, deployment, merge, or Production action were performed.
+
+
+### Correction to the AI edit-limit source-file note
+
+The prior subsection incorrectly described `add_ai_edit_provider_cooldown` as missing from the repository. A direct path check confirms that the matching repository file exists: `20261217163000_add_ai_edit_provider_cooldown.sql`. Its SQL matches the recovered remote migration `20261217033910 add_ai_edit_provider_cooldown` in behavior and implementation (the repository filename uses a later local timestamp). The live provider-cooldown column/functions are therefore represented by an existing repository migration; this is not a missing source-file item. The earlier "missing same-purpose repository source file" conclusion in the AI-job tranche should be disregarded.
