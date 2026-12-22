@@ -180,3 +180,11 @@ The non-empty search_path on the three AI edit-limit helpers was checked against
 - `appora_private.ai_edit_failure_limits`, `credit_grants`, and `credit_ledger` have RLS enabled, no anon/authenticated table access, and service_role table access. `ai_credit_reservations` has RLS enabled and no direct anon/authenticated or service_role table grants in the inspected privilege view; its privileged access is through database-owned routines.
 - `public.app_notifications` has RLS enabled. Authenticated users have a SELECT policy restricted to `auth.uid() = user_id`, plus an UPDATE policy with the same ownership condition. Column privileges restrict authenticated UPDATE to `read_at` only; all other notification fields are SELECT-only for customers. This matches the intended mark-as-read model.
 - These checks are catalog/RLS/column-privilege observations, not cross-account runtime tests. No policy or privilege was changed.
+
+
+### Notification trigger and read-state verification
+
+- Live triggers exist for status changes/inserts on `ai_edit_jobs`, `ai_generation_jobs`, and `apk_build_jobs`, all using the private `emit_job_status_notification` trigger function.
+- A live AFTER INSERT trigger on `appora_private.credit_ledger` invokes `emit_credit_ledger_notification`.
+- Both notification trigger functions are SECURITY DEFINER, postgres-owned, use an empty search_path, and have no direct anon/authenticated/service_role EXECUTE grant (trigger-only use).
+- The current catalog does not expose a standalone `mark_app_notification_read` RPC by that exact name. Instead, the table grants authenticated users SELECT on notification fields and UPDATE on `read_at` only, with RLS restricting rows to the authenticated user's own user_id. This aligns with the direct mark-as-read path previously verified in the Staging UI.
