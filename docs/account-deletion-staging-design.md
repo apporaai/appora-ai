@@ -227,3 +227,17 @@ The request Edge Function now requires a verified Supabase JWT whose auth_time i
 the previous 10 minutes. A refreshed long-lived session alone is not sufficient for this
 irreversible action; the future customer UI must prompt the user to sign in again when
 the endpoint returns reauthentication_required.
+
+
+## Disposable automated validation
+
+GitHub Actions run 50984033464 completed successfully on 2026-12-22:
+- Deno type-check passed for all affected Edge Functions.
+- Python syntax, pricing unit tests, and offline-runtime contract checks passed.
+- PostgreSQL parser accepted the migration and SQL test fixtures.
+- A disposable local Supabase stack applied the account-deletion migration successfully.
+- SQL integration assertions passed for pending-write blocks, payment-order insert vs update behavior, Storage object-write serialization, AI Generate/Edit/APK terminal failure/refund transitions, payment-retention blocking, full database cleanup, active-job hold/retry, stale-JWT tombstone blocking, and expired-tombstone cleanup.
+
+The local fixture uses isolated synthetic users and credit RPC fixtures aligned to the inspected Staging credit RPC definitions. This is not a live Staging test and does not validate Edge Function deployment, real Storage API/RLS behavior, or Auth Admin deletion over the network.
+
+Still required before deployment: reconcile the missing/timestamp-mismatched Staging migration history; obtain accounting/legal approval for payment retention and implement that path; configure the trusted worker invocation/scheduler; add the customer-facing reauthentication/deletion/status UI; and run a disposable synthetic-account end-to-end test in Staging after explicit approval. No live Staging or Production migration/function has been deployed.
