@@ -13,7 +13,7 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function removeUserPrefix(admin: any, userId: string) {
+async function removeUserPrefix(admin: any, userId: string, heartbeat: () => Promise<void>) {
   const bucket = admin.storage.from("customer-apps");
   const files: string[] = [];
   const MAX_OBJECTS = 10000;
@@ -22,6 +22,7 @@ async function removeUserPrefix(admin: any, userId: string) {
       const { data, error } = await bucket.list(folder, { limit: 100, offset, sortBy: { column: "name", order: "asc" } });
       if (error) throw new Error("storage_list_failed");
       const entries = data || [];
+      await heartbeat();
       for (const entry of entries) {
         const name = entry.name;
         if (!name || name === "." || name === ".." || name.includes("/")) throw new Error("storage_path_invalid");
@@ -42,6 +43,7 @@ async function removeUserPrefix(admin: any, userId: string) {
   for (let i = 0; i < files.length; i += 100) {
     const { error } = await bucket.remove(files.slice(i, i + 100));
     if (error) throw new Error("storage_remove_failed");
+    await heartbeat();
   }
   return files.length;
 }
@@ -104,6 +106,11 @@ Deno.serve(async (req: Request) => {
     const userId = String(claim.user_id || "");
     if (!UUID.test(userId)) return json({ error: "Invalid deletion request state" }, 500);
 
+    const heartbeat = async () => {
+      const { data, error } = await admin.rpc("appora_touch_account_deletion_request", { p_request_id: requestId });
+      if (error || data !== true) throw new Error("deletion_lease_lost");
+    };
+
     // Do not delete while any asynchronous worker may still be using this account.
     const checks = await Promise.all([
       admin.from("ai_generation_jobs").select("id", { count: "exact", head: true }).eq("user_id", userId).not("status", "in", "(succeeded,failed)"),
@@ -132,7 +139,9 @@ Deno.serve(async (req: Request) => {
 
     // Storage cleanup is idempotent. If it fails part-way, the request remains processing
     // and a retry removes the remaining objects before touching database rows.
-    const removedObjects = await removeUserPrefix(admin, userId);
+    await heartbeat();
+    const removedObjects = await removeUserPrefix(admin, userId, heartbeat);
+    await heartbeat();
 
     const { data: cleanup, error: cleanupError } = await admin.rpc("appora_cleanup_account_deletion_data", { p_user_id: userId });
     if (cleanupError || cleanup?.ok !== true) {
