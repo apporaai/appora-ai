@@ -215,3 +215,9 @@ on storage.objects extracts the customer UUID from customer-apps object paths, t
 same per-user advisory lock as the deletion request, and rejects uploads/renames once
 deletion is pending. The Storage RLS helper separately blocks authenticated reads and
 writes during pending deletion and while a post-deletion tombstone remains active.
+
+
+Expired tombstones now have a service-role-only cleanup RPC. The deletion processor invokes
+it opportunistically at the start of each run; failure to clean expired rows is logged but
+does not stop an otherwise valid deletion. A daily scheduled invocation remains optional
+future maintenance, not a prerequisite for blocking active tombstones.
