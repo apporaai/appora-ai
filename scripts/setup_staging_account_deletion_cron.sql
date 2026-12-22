@@ -42,21 +42,23 @@ begin
   select cron.schedule(
     'appora-staging-account-deletion-worker',
     '*/5 * * * *',
-    format(
-      $job$
+    $command$
       select net.http_post(
-        url := %L,
+        url := (
+          select decrypted_secret from vault.decrypted_secrets
+           where name = 'appora_staging_supabase_url'
+        ) || '/functions/v1/process-account-deletion',
         headers := jsonb_build_object(
           'Content-Type','application/json',
-          'x-appora-deletion-worker-secret',%L
+          'x-appora-deletion-worker-secret',(
+            select decrypted_secret from vault.decrypted_secrets
+             where name = 'appora_account_deletion_worker_secret'
+          )
         ),
         body := '{}'::jsonb,
         timeout_milliseconds := 10000
       );
-      $job$,
-      rtrim(v_url,'/') || '/functions/v1/process-account-deletion',
-      v_worker_secret
-    )
+    $command$
   ) into v_job_id;
 
   raise notice 'Scheduled Staging account-deletion worker job id %', v_job_id;
