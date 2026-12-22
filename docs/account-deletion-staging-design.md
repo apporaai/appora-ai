@@ -75,6 +75,28 @@ This document is a design specification, not an active deletion mechanism. Do no
 - A fresh read-only Staging schema inspection confirmed all tables targeted by the current write-guard migration exist and expose a `user_id` column. The Auth-user FK inventory confirms `public.payment_orders.user_id` is the only APPORA-owned FK to `auth.users` with `ON DELETE RESTRICT`; its `user_id` and `receipt` columns are currently NOT NULL. The payment-order table also has restrictive references from billing subscriptions and app entitlements. Therefore, a retention/anonymization schema decision is a hard prerequisite to deleting accounts with payment history; no payment schema or records have been changed.
 - The Staging APK workflow has a failure handler, while AI Generate and AI Edit workers also have completion/failure callbacks. Deletion orchestration must not simply cancel runs: it must first account for any active run, then ensure failure callbacks/refund behavior cannot conflict with deletion guards. Existing workflows currently declare only `actions: read`; cancellation must use the trusted server-side GitHub token and be checked for sufficient permission before relying on it.
 
+
+## Payment/accounting retention proposal (design only; not deployed)
+
+A read-only inspection of the Staging project found five payment orders: all INR and captured/paid, with three fulfilled and two still marked fulfillment-pending. The aggregate recorded amount is ₹305. One active monthly Basic subscription references a payment order. This is Staging data only; no rows were changed.
+
+Relevant constraints:
+- `public.payment_orders.user_id` is NOT NULL and references `auth.users(id)` with `ON DELETE RESTRICT`.
+- `payment_orders.app_id` is nullable and becomes NULL when the linked app is deleted.
+- `appora_private.billing_subscriptions.user_id` and `app_entitlements.user_id` cascade on Auth deletion, but both tables reference `payment_orders(id)` with `ON DELETE RESTRICT`.
+- Credit accounts, credit grants, credit ledger, and app entitlements have Auth-user cascade FKs. Credit-ledger grant references become NULL when a grant is deleted.
+- `appora_private.razorpay_webhook_events` has no user FK; its JSON result payload may contain more data than is necessary for a minimal financial audit trail and needs separate inspection/redaction rules.
+
+Proposed approach for account deletion, subject to legal/accounting review and explicit approval before implementation:
+1. Keep the minimum payment evidence needed for reconciliation/accounting: internal order reference, product/plan code, amount, currency, payment/fulfillment state, captured/paid/created timestamps, and necessary Razorpay transaction references.
+2. Remove the direct account link from retained payment evidence: make `payment_orders.user_id` nullable, then set it to NULL during deletion; set `app_id` to NULL as app data is removed. Replace the potentially identifying `receipt` value with a non-identifying deletion marker or random retention reference. Do not store a reversible mapping back to the deleted user.
+3. Keep payment orders as the parent audit record so the restrictive subscription/entitlement payment-order references remain valid. User-linked subscription and entitlement rows can then be removed by their existing Auth cascade when the Auth user is deleted.
+4. Delete user-linked credit balances/grants/ledger, app data, support content, notifications, usage records, and Storage objects, unless a separately documented legal obligation requires a specific minimal record. Do not preserve raw prompts or customer app content as accounting evidence.
+5. Inspect and minimize `razorpay_webhook_events.result`; retain only required provider event/payment references, amount/currency, event type/status, and timestamps. Remove payload fields that identify the customer or contain unnecessary personal data.
+6. Make this a transactional, idempotent pre-Auth cleanup step with verification queries. If any retention/anonymization step fails, stop before deleting the Auth user and leave the request retryable.
+
+Important: this is a technical proposal, not a conclusion about the exact retention period or legal necessity under Indian tax/GST/payment rules. The operator should confirm the required retention period and fields with an Indian accountant/legal professional before publishing a fixed promise in APPORA's Privacy Policy. No schema, data, or account has been modified as part of this review.
+
 ## Remaining implementation and safety work
 
 - The migration and Edge Functions above exist only on `feature/account-deletion-staging`; they have not been deployed or run against the Staging Supabase project.
