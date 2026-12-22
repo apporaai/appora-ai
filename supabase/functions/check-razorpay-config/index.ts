@@ -24,21 +24,29 @@ Deno.serve(async (req) => {
     const { data, error } = await userClient.auth.getUser();
     if (error || !data.user) return json({ error: "Invalid or expired login" }, 401);
 
-    const keyId = Deno.env.get("RAZORPAY_KEY_ID") ?? "";
-    const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET") ?? "";
-    const configured = Boolean(keyId && keySecret);
-    const testMode = keyId.startsWith("rzp_test_");
+    const mode = (Deno.env.get("RAZORPAY_MODE") ?? "test").toLowerCase();
+    const testKeyId = Deno.env.get("RAZORPAY_KEY_ID") ?? "";
+    const testKeySecret = Deno.env.get("RAZORPAY_KEY_SECRET") ?? "";
+    const liveKeyId = Deno.env.get("RAZORPAY_LIVE_KEY_ID") ?? "";
+    const liveKeySecret = Deno.env.get("RAZORPAY_LIVE_KEY_SECRET") ?? "";
+    const testConfigured = testKeyId.startsWith("rzp_test_") && Boolean(testKeySecret);
+    const liveConfigured = liveKeyId.startsWith("rzp_live_") && Boolean(liveKeySecret);
+    const configured = mode === "test" ? testConfigured : mode === "live" ? liveConfigured : false;
 
-    // Never return the key ID, key secret, or any secret-derived value beyond this boolean classification.
+    // Never return key IDs, secrets, or secret-derived values.
     return json({
+      mode: mode === "test" || mode === "live" ? mode : "invalid",
       configured,
-      test_mode: configured && testMode,
-      live_key_detected: Boolean(keyId) && !testMode,
+      test_credentials_configured: testConfigured,
+      live_credentials_configured: liveConfigured,
+      webhook_secret_configured: Boolean(mode === "live"
+        ? Deno.env.get("RAZORPAY_LIVE_WEBHOOK_SECRET")
+        : (Deno.env.get("RAZORPAY_TEST_WEBHOOK_SECRET") ?? Deno.env.get("RAZORPAY_WEBHOOK_SECRET"))),
       message: !configured
-        ? "Razorpay credentials are missing."
-        : testMode
+        ? "Credentials are missing or do not match the selected Razorpay mode."
+        : mode === "test"
           ? "Razorpay Test Mode credentials are configured."
-          : "A non-test Razorpay key is configured. Staging payment operations are blocked.",
+          : "Razorpay Live Mode credentials are configured; live transactions can be initiated.",
     });
   } catch (_error) {
     return json({ error: "Unable to check Razorpay configuration" }, 500);
