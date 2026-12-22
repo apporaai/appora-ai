@@ -1029,7 +1029,15 @@ begin
   end if;
 
   if v_worker_refund and tg_op = 'INSERT' then
-    if tg_table_schema = 'appora_private' and tg_table_name = 'credit_grants' then
+    if tg_table_schema = 'appora_private' and tg_table_name = 'credit_accounts' then
+      -- grant_credits uses INSERT ... ON CONFLICT DO NOTHING before updating
+      -- an existing account. Permit only the no-op conflict case.
+      if exists (
+        select 1 from appora_private.credit_accounts a where a.user_id=v_user_id
+      ) then
+        return new;
+      end if;
+    elsif tg_table_schema = 'appora_private' and tg_table_name = 'credit_grants' then
       if v_new->>'grant_type' = 'refund'
          and v_new->>'source' = 'apk_build_failed'
          and (v_new->>'granted_amount')::bigint > 0
