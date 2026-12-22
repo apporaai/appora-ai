@@ -193,3 +193,12 @@ against the actual Staging schema. Do not blindly replay, rename, or recreate th
 migrations: first recover the authoritative SQL from Git history/backups or reconstruct
 and compare it against the live definitions. This is a deployment blocker, not a reason
 to change the live Staging database during this review.
+
+
+Additional payment-write protection: new checkout creation is rejected by the
+create-payment-order Edge Function while deletion is pending, and a database BEFORE
+INSERT trigger on payment_orders closes the race between that preflight check and order
+insertion. Existing payment-order UPDATEs remain allowed for captured-payment and webhook
+reconciliation; the deletion processor still refuses accounts with any payment-order rows.
+The legacy paid app-edit endpoint also returns a deletion-in-progress response before
+attempting to update the saved app.
