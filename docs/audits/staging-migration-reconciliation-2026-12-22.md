@@ -371,3 +371,24 @@ Payment retention/anonymization is a policy and accounting decision, not a code-
 - The later refund-ledger correction uses the allowed `refund` entry type and a request-scoped idempotency key. Live restoration walks the original grant allocations in reverse order, restores only eligible unexpired grants (including subscription/yearly/bonus grants within the seven-day grace), caps restoration at the original granted amount, and updates balance plus ledger in the same routine.
 - The live stale-reservation recovery routine only considers reservations older than ten minutes that remain reserved and have no saved app; importantly, it also excludes request IDs attached to queued/running Generate or Edit jobs. The recovered early migration did not contain these later active-job exclusions; current live definition does. Do not replay the early snapshot.
 - Live release/restore/recovery functions are postgres-owned SECURITY DEFINER with empty search_path and independently require service_role JWT role. This review inspected definitions only; no reservation, grant, ledger or customer rows were read or changed, and no recovery was invoked.
+
+
+## SQL and worker review findings — customer APK build charge/refund lifecycle (read-only, 2026-12-22)
+
+### Live database routines
+
+- `public.create_customer_apk_build_job` is postgres-owned SECURITY DEFINER with empty search_path and a service_role JWT check. It rejects any charge other than exactly 100 Credits, serializes by user+app advisory transaction lock, returns the existing queued/building job without charging again, inserts the job and calls the credit debit routine in one transaction; insufficient debit removes the just-created job and returns a failure result.
+- `public.fail_customer_apk_build_job` is also service-role-only SECURITY DEFINER with empty search_path. It locks the job row, does not refund completed jobs, returns duplicate-safe success for an already-failed/refunded job, and uses the idempotency key `apk-build-refund:{job_id}` for the 100-Credit refund. The underlying `grant_credits` locks the credit account and treats an existing ledger idempotency key as a duplicate instead of granting again.
+- APK job constraints allow only queued/building/completed/failed states and enforce nonnegative `credits_charged`. The live create routine has the later per-user/app single-active-job lock/check absent from the early archived APK migration snapshot.
+
+### Worker and storage flow
+
+- The Staging workflow dispatches only `customer-apk-build-staging.yml`, checks out `staging/appora-staging`, and calls the claim, complete and fail Edge Functions with GitHub run identity. Each Edge Function verifies repository, workflow event, Staging branch and exact workflow path against the GitHub Actions run API.
+- Claim changes queued to building and records the trusted GitHub run ID before returning signed private HTML/icon URLs. Completion validates the same run ID, APK ZIP magic and size, app ownership, deletion state, uploads to the user's private `customer-apps/{user_id}/{app_id}/{job_id}/app.apk` path, rechecks deletion state, then conditionally finalizes only the matching building job. On failed finalization it removes the just-uploaded object.
+- Failure only targets queued/building jobs and checks the recorded runner ID for building jobs before invoking the database refund routine. The workflow invokes this failure path on a failed build step. Status/download Edge Function authenticates the customer and scopes job queries to that Auth user; completed APK links are short-lived signed URLs, and repeat download does not charge again.
+- These controls align with the already user-verified custom launcher icon fix; this audit did not repeat APK build/download tests.
+
+### Limits and deployment boundary
+
+- This is source/function/catalog review, not a new live APK worker run or race-condition test. It does not prove GitHub secrets, deployed Edge Function versions, or the APK workflow runtime are currently synchronized; deployment/runtime state must be checked separately before enabling customer-facing changes.
+- No APK jobs, customer app rows, storage objects or credit balances were read or changed. No build was dispatched, no refund/recovery routine was invoked, and no migration write, deployment, merge or Production action occurred.
