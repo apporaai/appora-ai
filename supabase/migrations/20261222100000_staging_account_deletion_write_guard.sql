@@ -1060,3 +1060,46 @@ begin
   raise exception using errcode = '55000', message = 'account_deletion_in_progress';
 end;
 $$;
+
+-- The scheduled queue runner can discover work without exposing request rows to clients.
+-- Only service_role may list pending requests; each request is still claimed atomically
+-- by appora_claim_account_deletion_request before any destructive operation.
+create or replace function appora_private.list_pending_account_deletion_requests(p_limit integer default 5)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_requests jsonb;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then
+    raise exception 'not_authorized';
+  end if;
+  if p_limit is null or p_limit < 1 or p_limit > 20 then
+    raise exception 'invalid_limit';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('request_id',q.request_id) order by q.requested_at), '[]'::jsonb)
+    into v_requests
+    from (
+      select request_id, requested_at
+        from appora_private.account_deletion_requests
+       where status='requested'
+          or (status='processing' and updated_at < now()-interval '5 minutes')
+       order by requested_at
+       limit p_limit
+    ) q;
+  return v_requests;
+end;
+$$;
+
+create or replace function public.appora_list_pending_account_deletion_requests(p_limit integer default 5)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$ select appora_private.list_pending_account_deletion_requests(p_limit); $$;
+
+revoke all on function appora_private.list_pending_account_deletion_requests(integer) from public, anon, authenticated;
+revoke all on function public.appora_list_pending_account_deletion_requests(integer) from public, anon, authenticated;
+grant execute on function appora_private.list_pending_account_deletion_requests(integer) to service_role;
+grant execute on function public.appora_list_pending_account_deletion_requests(integer) to service_role;
