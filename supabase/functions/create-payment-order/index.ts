@@ -22,6 +22,23 @@ function adminKey() {
   throw new Error("Supabase server key is not configured");
 }
 
+function razorpayConfig() {
+  const mode = (Deno.env.get("RAZORPAY_MODE") ?? "test").toLowerCase();
+  if (mode === "test") {
+    const keyId = Deno.env.get("RAZORPAY_KEY_ID") ?? "";
+    const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET") ?? "";
+    if (!keyId.startsWith("rzp_test_") || !keySecret) throw new Error("Test Mode Razorpay credentials are not configured");
+    return { mode, keyId, keySecret };
+  }
+  if (mode === "live") {
+    const keyId = Deno.env.get("RAZORPAY_LIVE_KEY_ID") ?? "";
+    const keySecret = Deno.env.get("RAZORPAY_LIVE_KEY_SECRET") ?? "";
+    if (!keyId.startsWith("rzp_live_") || !keySecret) throw new Error("Live Mode Razorpay credentials are not configured");
+    return { mode, keyId, keySecret };
+  }
+  throw new Error("RAZORPAY_MODE must be test or live");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -57,11 +74,13 @@ Deno.serve(async (req) => {
       if (error || !app) return json({ error: "App not found for this account" }, 404);
     }
 
-    const keyId = Deno.env.get("RAZORPAY_KEY_ID");
-    const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
-    if (!keyId || !keySecret || !keyId.startsWith("rzp_test_")) {
-      return json({ error: "Staging Test Mode credentials are not configured; live Razorpay keys are blocked" }, 500);
+    let razorpay;
+    try { razorpay = razorpayConfig(); }
+    catch (configError) {
+      console.error("Razorpay configuration error", configError instanceof Error ? configError.message : "unknown");
+      return json({ error: "Razorpay credentials are not configured for the selected payment mode" }, 503);
     }
+    const { keyId, keySecret, mode } = razorpay;
 
     const receipt = crypto.randomUUID().replaceAll("-", "").slice(0, 32);
     const basic = btoa(`${keyId}:${keySecret}`);
@@ -76,7 +95,7 @@ Deno.serve(async (req) => {
     const rpBody = await rp.json();
     if (!rp.ok || !rpBody.id) {
       console.error("Razorpay order creation failed", rp.status, rpBody?.error?.code ?? "unknown");
-      return json({ error: "Razorpay could not create the test order" }, 502);
+      return json({ error: "Razorpay could not create the payment order" }, 502);
     }
 
     const { error: insertError } = await service.from("payment_orders").insert({
@@ -92,7 +111,7 @@ Deno.serve(async (req) => {
     return json({
       order_id: rpBody.id, amount, currency: "INR",
       key_id: keyId, product_code: productCode, status: "created",
-      note: "Staging Test Mode order. Entitlements are granted only after server-side captured-payment verification.",
+      note: `${mode === "test" ? "Test" : "Live"} Mode order. Entitlements are granted only after server-side captured-payment verification.`,
     });
   } catch (error) {
     console.error("create-payment-order error", error);
