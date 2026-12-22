@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-appora-timestamp, x-appora-nonce, x-appora-signature","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
-function hexToBytes(hex:string):Uint8Array|null{if(!/^[0-9a-f]{64}$/i.test(hex))return null;const out=new Uint8Array(32);for(let i=0;i<32;i++)out[i]=parseInt(hex.slice(i*2,i*2+2),16);return out;}
+function hexToBytes(hex:string):Uint8Array<ArrayBuffer>|null{if(!/^[0-9a-f]{64}$/i.test(hex))return null;const out=new Uint8Array(32);for(let i=0;i<32;i++)out[i]=parseInt(hex.slice(i*2,i*2+2),16);return out;}
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
