@@ -297,3 +297,25 @@ All observations above are read-only source and live catalog/function-definition
 ### Expiry execution cadence — important operational note
 
 A read-only catalog check found no installed `pg_cron` or `pg_net` extension and no `cron.job` relation in this Staging project. The live `expire_credit_grants` function is currently invoked by three routines only: `consume_credits`, `fulfill_payment_order`, and `get_billing_summary`. Therefore expiry is **lazy/on-demand**, not driven by a verified scheduled background job: expired grants are processed when the customer next views billing summary, spends credits, or a payment is fulfilled. The 7-day eligibility boundary remains enforced in those paths, but an idle account's stored balance/ledger may not be updated exactly at the expiry instant. This is an operational behavior to decide whether to retain or schedule before launch; no extension or cron job was installed.
+
+
+## SQL-level review findings — initial billing fulfillment, entitlements, and billing-summary history (2026-12-22)
+
+### Historical fulfillment migrations are superseded; do not replay
+
+- The first applied billing fulfillment migrations contain legacy plan credits (monthly 300/800/2,000; yearly 3,600/9,600/24,000) and legacy bonus amounts (monthly 20/50/100; yearly 100). These values are not the current launch policy. Later applied migrations replaced the fulfillment routine, and the live Staging definition currently maps monthly plans to 800/1,700/3,500, yearly plans to 3,000/6,500/16,000, and subscription purchase bonus to 100.
+- The early billing migration's top-up expiry logic also differs from current policy. Current live fulfillment uses active subscription expiry (monthly or yearly) or 24 hours after purchase without an active subscription. Historical versions using 7 days or a monthly-only lookup are superseded.
+- Later fulfillment hardening adds the `fulfillment_enabled` gate, creates/locks the credit account before grant operations, expires eligible grants before issuing new credits, handles grace carry-forward, and uses idempotent grant keys. The current live routine contains these later behaviors. The historical first/second/third fulfillment SQL must not be replayed over live Staging.
+- Remote `staging_billing_summary_rpc`, `staging_billing_summary_edit_usage`, and `customer_credit_history` are successive snapshots of the same service-role-only `get_billing_summary` routine. The current live definition includes expiry processing, current/latest subscription data with grace fields, entitlement usage timestamps, recent payments, and recent credit history. Earlier summary definitions are superseded snapshots, not independent functions to restore.
+- The repository's summary and fulfillment files differ in layout/content from individual remote migration records. Some behavior is bundled into later repository files and the remote history records it as separate migrations; source files must not be copied or replayed based on filename similarity.
+
+### Paid app-edit entitlement path
+
+- Live `app_entitlements` retains one entitlement per payment order (unique `payment_order_id`), allowed types `app_download/app_edit`, formats `html/apk`, Auth-user cascade, app cascade, and payment-order RESTRICT. The later `used_at` column exists.
+- Live `complete_app_edit` matches the reviewed historical logic: service-role only, validates user/app/format/content size, locks and confirms app ownership, selects the oldest unused matching entitlement with `FOR UPDATE SKIP LOCKED`, saves the updated HTML, and marks the entitlement used in the same transaction.
+- The payment-order RESTRICT relationship is deliberate historical billing evidence protection. It also means account deletion cannot simply delete payment orders; the account-deletion worker currently blocks such accounts pending a separately approved retention/anonymization policy.
+
+### Security / verification boundary
+
+- The live fulfillment, billing-summary, and paid-edit routines are postgres-owned SECURITY DEFINER functions with empty search_path; earlier ACL review found their public RPC execution restricted to service_role, not anon/authenticated.
+- These findings are historical SQL and live catalog/definition/constraint checks. No payment orders, subscriptions, entitlements, or customer credit balances were read or modified as transaction data. No test payment, SQL write, deployment, merge, or Production action occurred.
