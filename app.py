@@ -34,6 +34,20 @@ st.text(
     "manage app data online, and create branded Android APKs without "
     "needing to write code. Explore the app maker and start building."
 )
+# Public legal documents shown to visitors before account creation.
+def render_legal_documents():
+    legal_dir = Path(__file__).resolve().parent / "docs" / "legal"
+    documents = [
+        ("Privacy Policy", legal_dir / "PRIVACY_POLICY_DRAFT.md"),
+        ("Terms & Conditions", legal_dir / "TERMS_AND_CONDITIONS_DRAFT.md"),
+    ]
+    for title, document_path in documents:
+        with st.expander(title, expanded=False):
+            try:
+                st.markdown(document_path.read_text(encoding="utf-8"))
+            except OSError:
+                st.error(f"{title} is temporarily unavailable. Contact apporaai.support@gmail.com.")
+
 
 # -------------------------------
 # PUBLIC PRICING (DISPLAY ONLY)
@@ -2372,9 +2386,17 @@ if not st.session_state.access_token:
             key="confirm_password"
         )
 
+        render_legal_documents()
+        legal_acceptance = st.checkbox(
+            "I have read and agree to the Privacy Policy and Terms & Conditions.",
+            key="signup_legal_acceptance"
+        )
+
         if st.button("Create My Account", key="signup_btn"):
 
-            if not new_name.strip() or not new_email.strip() or not new_password:
+            if not legal_acceptance:
+                st.warning("Account banane ke liye Privacy Policy aur Terms & Conditions ko accept karein.")
+            elif not new_name.strip() or not new_email.strip() or not new_password:
                 st.warning("Naam, email aur password bharein.")
 
             elif len(new_password) < 6:
@@ -2391,7 +2413,10 @@ if not st.session_state.access_token:
                         "options": {
                             "data": {
                                 "full_name": new_name.strip(),
-                                "phone": new_phone.strip()
+                                "phone": new_phone.strip(),
+                                "terms_accepted_at": datetime.now(timezone.utc).isoformat(),
+                                "terms_version": "2026-12-22",
+                                "privacy_policy_version": "2026-12-22"
                             }
                         }
                     })
@@ -3914,9 +3939,12 @@ Task:
 # APPORA FOOTER
 # -------------------------------
 
+render_legal_documents()
+
 st.markdown("""
 <div class="footer">
     APPORA AI © 2026<br>
-    Build Your Ideas. Create Your Apps.
+    Build Your Ideas. Create Your Apps.<br>
+    <a href="mailto:apporaai.support@gmail.com" style="color:inherit;">Contact Support</a>
 </div>
 """, unsafe_allow_html=True)
