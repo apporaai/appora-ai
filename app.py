@@ -2666,10 +2666,10 @@ else:
                 except Exception as error:
                     st.error(f"Configuration check failed: {error}")
 
-            if st.button("Create ₹99 Top-up Test Order", key="appora_create_razorpay_test_order"):
+            if st.button("Create ₹199 Top-up Test Order", key="appora_create_razorpay_test_order"):
                 try:
                     test_order = create_razorpay_test_order(
-                        "topup_99",
+                        "topup_199",
                         st.session_state.access_token
                     )
                     st.session_state["appora_pending_test_order"] = test_order
