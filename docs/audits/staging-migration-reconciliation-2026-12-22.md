@@ -292,3 +292,8 @@ The current live reservation and atomic-save behavior reflects multiple later mi
 ### Verification boundary
 
 All observations above are read-only source and live catalog/function-definition checks. No customer credit balances or grants were read or changed, no test payment was created, and no SQL migration, deployment, merge, Vault/cron change, or Production action was performed. This does not substitute for an isolated end-to-end renewal/expiry test, which should be run against disposable fixtures before approving deployment.
+
+
+### Expiry execution cadence — important operational note
+
+A read-only catalog check found no installed `pg_cron` or `pg_net` extension and no `cron.job` relation in this Staging project. The live `expire_credit_grants` function is currently invoked by three routines only: `consume_credits`, `fulfill_payment_order`, and `get_billing_summary`. Therefore expiry is **lazy/on-demand**, not driven by a verified scheduled background job: expired grants are processed when the customer next views billing summary, spends credits, or a payment is fulfilled. The 7-day eligibility boundary remains enforced in those paths, but an idle account's stored balance/ledger may not be updated exactly at the expiry instant. This is an operational behavior to decide whether to retain or schedule before launch; no extension or cron job was installed.
