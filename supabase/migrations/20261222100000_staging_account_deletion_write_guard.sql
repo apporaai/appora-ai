@@ -976,14 +976,31 @@ declare
   v_new jsonb;
   v_old jsonb;
   v_user_id uuid;
+  v_old_user_id uuid;
+  v_lock_id uuid;
   v_worker_refund boolean;
 begin
   v_new := to_jsonb(new);
   v_user_id := nullif(v_new->>'user_id','')::uuid;
-  if v_user_id is null then return new; end if;
+  if tg_op = 'UPDATE' then
+    v_old := to_jsonb(old);
+    v_old_user_id := nullif(v_old->>'user_id','')::uuid;
+  end if;
+  if v_user_id is null and v_old_user_id is null then return new; end if;
 
-  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
-  if not appora_private.is_account_deletion_pending(v_user_id) then
+  -- Lock both owners in deterministic UUID order. This prevents a row from
+  -- being moved out of a deleting account (or into one) while its cleanup runs.
+  for v_lock_id in
+    select distinct owner_id
+      from unnest(array[v_user_id,v_old_user_id]) as owners(owner_id)
+     where owner_id is not null
+     order by owner_id
+  loop
+    perform pg_advisory_xact_lock(hashtextextended(v_lock_id::text, 0));
+  end loop;
+
+  if (v_user_id is null or not appora_private.is_account_deletion_pending(v_user_id))
+     and (v_old_user_id is null or not appora_private.is_account_deletion_pending(v_old_user_id)) then
     return new;
   end if;
 
