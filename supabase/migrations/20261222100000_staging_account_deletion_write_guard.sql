@@ -329,7 +329,7 @@ returns jsonb
 language sql
 security definer
 set search_path = ''
-as $ select appora_private.claim_account_deletion_request($1); $;
+as $$ select appora_private.claim_account_deletion_request($1); $$;
 
 revoke all on function appora_private.claim_account_deletion_request(uuid) from public, anon, authenticated;
 revoke all on function public.appora_claim_account_deletion_request(uuid) from public, anon, authenticated;
@@ -343,7 +343,7 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare v_count integer;
 begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
@@ -353,14 +353,14 @@ begin
   get diagnostics v_count = row_count;
   return v_count=1;
 end;
-$;
+$$;
 
 create or replace function public.appora_touch_account_deletion_request(p_request_id uuid)
 returns boolean
 language sql
 security definer
 set search_path = ''
-as $ select appora_private.touch_account_deletion_request($1); $;
+as $$ select appora_private.touch_account_deletion_request($1); $$;
 
 revoke all on function appora_private.touch_account_deletion_request(uuid) from public, anon, authenticated;
 revoke all on function public.appora_touch_account_deletion_request(uuid) from public, anon, authenticated;
