@@ -215,8 +215,11 @@ begin
   cleanup_req := (result->>'request_id')::uuid;
   result := public.appora_claim_account_deletion_request(cleanup_req);
   if result->>'status' <> 'processing' then raise exception 'cleanup request was not claimed: %', result; end if;
-  if public.appora_touch_account_deletion_request(cleanup_req) is not true then
+  if public.appora_touch_account_deletion_request(cleanup_req,(result->>'worker_token')::uuid) is not true then
     raise exception 'processing deletion lease heartbeat did not refresh';
+  end if;
+  if public.appora_touch_account_deletion_request(cleanup_req,gen_random_uuid()) is not false then
+    raise exception 'stale worker token unexpectedly refreshed deletion lease';
   end if;
   result := public.appora_cleanup_account_deletion_data(u2);
   if result->>'status' <> 'database_rows_cleaned' then raise exception 'database cleanup failed: %', result; end if;
