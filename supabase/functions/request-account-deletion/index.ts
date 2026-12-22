@@ -12,6 +12,22 @@ const json = (body: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 
+function readJwtAuthTime(token: string): number | null {
+  try {
+    const segment = token.split(".")[1];
+    if (!segment) return null;
+    const normalized = segment.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    const authTime = Number(claims?.auth_time);
+    return Number.isFinite(authTime) ? authTime : null;
+  } catch {
+    return null;
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -29,8 +45,17 @@ Deno.serve(async (req: Request) => {
       global: { headers: { Authorization: authorization } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: authData, error: authError } = await userClient.auth.getUser(authorization.slice(7));
+    const token = authorization.slice(7);
+    const { data: authData, error: authError } = await userClient.auth.getUser(token);
     if (authError || !authData.user) return json({ error: "Invalid session" }, 401);
+
+    // Account deletion is irreversible. Require a recent sign-in, not only a
+    // long-lived refreshed session. Supabase getUser above validates this JWT.
+    const authTime = readJwtAuthTime(token);
+    const authAgeSeconds = authTime === null ? Number.POSITIVE_INFINITY : Date.now() / 1000 - authTime;
+    if (!Number.isFinite(authAgeSeconds) || authAgeSeconds < 0 || authAgeSeconds > 10 * 60) {
+      return json({ error: "Recent sign-in required before requesting account deletion", reauthentication_required: true }, 401);
+    }
 
     // Ignore all client-supplied user identifiers. The authenticated session is authoritative.
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
