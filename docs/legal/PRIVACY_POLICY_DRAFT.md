@@ -9,7 +9,7 @@ This Privacy Policy explains how APPORA AI ("APPORA", "we", "us") collects, uses
 
 ## 1. Who operates APPORA
 
-APPORA AI is operated by **Mahender Kumar**, as an individual owner/operator. For privacy questions or requests, contact **apporaai.support@gmail.com**. A postal contact address should be added here before public publication if required by applicable law.
+APPORA AI is operated by **Mahender Kumar**, as an individual owner/operator. For privacy questions or requests, contact **apporaai.support@gmail.com**. **Postal address:** VPO Talwara Khurd, Ellenabad, Sirsa, Haryana, India.
 
 ## 2. Information we handle
 
@@ -66,7 +66,7 @@ We do not sell your personal information. We share information only as reasonabl
 
 We keep information for as long as reasonably necessary to provide the Service, maintain account and app functionality, resolve disputes, prevent abuse, maintain security, and meet legal, tax, accounting, and payment-reconciliation requirements.
 
-Different records may have different retention periods. Payment and accounting records may need to be retained even after an account-deletion request where law or legitimate reconciliation requirements require it. APPORA will seek to limit retained information to what is necessary. **Specific retention periods are not yet finalized and should be confirmed before publication.**
+Different records may have different retention periods. APPORA retains account, app, support, security, and technical records only for as long as reasonably necessary for the purposes described in this Policy. Payment, tax, and accounting records may be retained for the period required by applicable law, including after an account-deletion request. When information is no longer needed and no legal retention duty applies, APPORA will take reasonable steps to delete or de-identify it. A single fixed retention period does not apply to every category of information.
 
 ## 8. Your choices and requests
 
@@ -91,13 +91,12 @@ We may update this Policy when the Service, providers, or legal requirements cha
 ## 12. Contact
 
 **Privacy and support:** apporaai.support@gmail.com  
+**Postal address:** VPO Talwara Khurd, Ellenabad, Sirsa, Haryana, India.  
 **Operator:** Mahender Kumar, individual owner/operator of APPORA AI.
 
 ---
 
-**Publication checklist (remove this section before publishing):**
-- Add and verify the operator's postal/contact address if required.
-- Confirm exact provider configuration, data locations, and any analytics/logging SDKs.
-- Confirm retention periods for account, support, security, and payment records with an India-qualified legal/accounting professional.
-- Review this draft for applicable Indian privacy, consumer, and intermediary requirements.
-- Publish the same policy in the app and on a stable public URL, then link it from signup and relevant app screens.
+**Final pre-publication checks:**
+- Verify the listed providers and data locations against the deployed Production configuration, including any analytics/logging services.
+- Have the final policy reviewed for applicable Indian privacy and consumer requirements.
+- Publish this policy at a stable public URL and link it from signup and relevant app screens.
