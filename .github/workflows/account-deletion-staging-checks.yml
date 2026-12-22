@@ -55,7 +55,9 @@ jobs:
             supabase/functions/stage-ai-edit/index.ts \
             supabase/functions/stage-ai-generation/index.ts \
             supabase/functions/claim-ai-generation/index.ts \
-            supabase/functions/complete-ai-generation/index.ts
+            supabase/functions/complete-ai-generation/index.ts \
+            supabase/functions/create-payment-order/index.ts \
+            supabase/functions/complete-app-edit/index.ts
   python-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 10
