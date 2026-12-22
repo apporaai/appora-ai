@@ -319,3 +319,18 @@ A read-only catalog check found no installed `pg_cron` or `pg_net` extension and
 
 - The live fulfillment, billing-summary, and paid-edit routines are postgres-owned SECURITY DEFINER functions with empty search_path; earlier ACL review found their public RPC execution restricted to service_role, not anon/authenticated.
 - These findings are historical SQL and live catalog/definition/constraint checks. No payment orders, subscriptions, entitlements, or customer credit balances were read or modified as transaction data. No test payment, SQL write, deployment, merge, or Production action occurred.
+
+
+## SQL-level review findings — customer in-app notifications (read-only, 2026-12-22)
+
+### Historical source drift and live behavior
+
+- The recovered Staging migration `customer_in_app_notifications` (version `20261218132258`) is 6,194 characters; the repository migration `20261218150000_customer_in_app_notifications.sql` is 6,659 characters. The repository version contains an extra `v_app_name` declaration in the job-notification trigger body, while the recovered remote SQL and current live function do not. The extra declaration is unused; the two sources are not byte-identical and should not be treated as interchangeable without full SQL review.
+- The original migration introduced `public.mark_app_notification_read(uuid)`. The subsequent applied `harden_notification_read_state` migration removed that RPC. The live catalog confirms no such public RPC remains; customers instead update only their own `read_at` field through column-level UPDATE privilege and an owner-filtered UPDATE policy.
+- Live `app_notifications` has RLS enabled. Authenticated users have SELECT on notification columns and UPDATE on `read_at` only; the policy restricts both read and update to `auth.uid() = user_id`. The table has a unique `dedupe_key`, category constraint (`apk`, `ai`, `credits`), and an Auth-user FK with ON DELETE CASCADE.
+- Live job-status triggers create notifications for terminal APK, AI Generate, and AI Edit states. A private SECURITY DEFINER trigger function uses an empty search_path and generic status text; it does not copy app HTML or payment data into notification messages. A separate private credit-ledger trigger creates generic Credits added/refunded/used notices. Both use stable dedupe keys and `ON CONFLICT DO NOTHING`.
+- The current live trigger functions are postgres-owned SECURITY DEFINER with empty search_path, consistent with the previously reviewed trigger-only execution boundary. This is a catalog/ACL review, not a client impersonation test or end-to-end notification delivery test.
+
+### Decision and boundary
+
+The source difference is documented; live Staging's later hardened read-state behavior is the runtime authority. Do not restore the historical `mark_app_notification_read` RPC or replay the notification migration over the live schema. No notification rows were read or changed, no customer data was modified, and no Staging/Production schema writes, deployment, merge, or payment action occurred.
