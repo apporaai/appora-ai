@@ -2656,12 +2656,12 @@ else:
             if st.button("Check Razorpay Test Key (read-only)", key="appora_check_razorpay_test_config"):
                 try:
                     config_status = check_razorpay_test_config(st.session_state.access_token)
-                    if config_status.get("test_mode"):
-                        st.success("Razorpay Test Mode key confirmed. No order or payment was created.")
-                    elif config_status.get("live_key_detected"):
-                        st.error("Live/non-test Razorpay key detected. Staging payment operations are blocked.")
+                    if config_status.get("mode") == "test" and config_status.get("test_credentials_configured"):
+                        st.success("Razorpay Test Mode credentials confirmed. No order or payment was created.")
+                    elif config_status.get("mode") == "live" or config_status.get("live_credentials_configured"):
+                        st.error("Live Razorpay configuration detected. Staging Test Mode check cannot pass.")
                     else:
-                        st.warning("Razorpay credentials are missing or incomplete.")
+                        st.warning("Razorpay credentials are missing, incomplete, or do not match the selected mode.")
                 except Exception as error:
                     st.error(f"Configuration check failed: {error}")
 
