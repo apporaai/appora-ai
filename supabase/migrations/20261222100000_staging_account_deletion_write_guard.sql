@@ -477,3 +477,334 @@ with check (
   and (storage.foldername(name))[1]=(select auth.uid())::text
   and not public.appora_is_account_deletion_blocked()
 );
+
+
+
+-- Trusted worker failure callbacks must be able to terminally fail an in-flight
+-- job and restore its reserved Credits while deletion is pending. This is a
+-- transaction-local, service-role-only exception with strict row-transition
+-- checks; customer writes and successful app saves remain blocked.
+create or replace function appora_private.guard_account_deletion_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid;
+  v_worker_refund boolean;
+begin
+  v_user_id := nullif(to_jsonb(new)->>'user_id','')::uuid;
+  if v_user_id is null then return new; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
+  if not appora_private.is_account_deletion_pending(v_user_id) then
+    return new;
+  end if;
+
+  v_worker_refund :=
+    coalesce(auth.jwt()->>'role','') = 'service_role'
+    and coalesce(current_setting('appora.account_deletion_worker_refund', true),'') = 'on';
+
+  if v_worker_refund and tg_op = 'UPDATE' then
+    if tg_table_schema = 'public' and tg_table_name = 'ai_generation_jobs'
+       and old.status in ('queued','running') and new.status = 'failed'
+       and (to_jsonb(new) - 'status' - 'github_run_id' - 'error_code' - 'updated_at')
+           = (to_jsonb(old) - 'status' - 'github_run_id' - 'error_code' - 'updated_at') then
+      return new;
+    end if;
+
+    if tg_table_schema = 'public' and tg_table_name = 'ai_edit_jobs'
+       and old.status in ('queued','running') and new.status = 'failed'
+       and (to_jsonb(new) - 'status' - 'github_run_id' - 'error_code' - 'updated_at')
+           = (to_jsonb(old) - 'status' - 'github_run_id' - 'error_code' - 'updated_at') then
+      return new;
+    end if;
+
+    if tg_table_schema = 'public' and tg_table_name = 'apk_build_jobs'
+       and old.status in ('queued','building') and new.status = 'failed'
+       and new.credits_refunded = (new.credits_charged > 0)
+       and (to_jsonb(new) - 'status' - 'error_code' - 'credits_refunded' - 'updated_at')
+           = (to_jsonb(old) - 'status' - 'error_code' - 'credits_refunded' - 'updated_at') then
+      return new;
+    end if;
+
+    if tg_table_schema = 'appora_private' and tg_table_name = 'ai_credit_reservations'
+       and old.status = 'reserved' and new.status = 'released'
+       and (to_jsonb(new) - 'status' - 'updated_at')
+           = (to_jsonb(old) - 'status' - 'updated_at') then
+      return new;
+    end if;
+
+    if tg_table_schema = 'appora_private' and tg_table_name = 'credit_accounts'
+       and new.balance > old.balance
+       and (to_jsonb(new) - 'balance' - 'updated_at')
+           = (to_jsonb(old) - 'balance' - 'updated_at') then
+      return new;
+    end if;
+
+    if tg_table_schema = 'appora_private' and tg_table_name = 'credit_grants'
+       and new.remaining_amount > old.remaining_amount
+       and (to_jsonb(new) - 'remaining_amount')
+           = (to_jsonb(old) - 'remaining_amount') then
+      return new;
+    end if;
+  end if;
+
+  if v_worker_refund and tg_op = 'INSERT' then
+    if tg_table_schema = 'appora_private' and tg_table_name = 'credit_grants'
+       and new.grant_type = 'refund' and new.source = 'apk_build_failed'
+       and new.granted_amount > 0 and new.remaining_amount = new.granted_amount then
+      return new;
+    end if;
+
+    if tg_table_schema = 'appora_private' and tg_table_name = 'credit_ledger'
+       and (
+         (new.entry_type = 'refund' and new.source in (
+           'ai_generation_failed_release','ai_edit_failed_release'
+         ))
+         or (new.entry_type = 'grant' and new.source = 'apk_build_failed')
+       ) then
+      return new;
+    end if;
+  end if;
+
+  raise exception using errcode = '55000', message = 'account_deletion_in_progress';
+end;
+$$;
+
+-- The only AI credit-release path that may write during deletion is an
+-- idempotent refund/release, never a new reservation or customer app save.
+create or replace function appora_private.release_ai_credits(
+  p_user_id uuid,
+  p_request_id uuid,
+  p_reason text default 'failed'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_res appora_private.ai_credit_reservations%rowtype;
+  v_restored bigint;
+  v_balance bigint;
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise exception 'not_authorized';
+  end if;
+
+  perform set_config('appora.account_deletion_worker_refund','on',true);
+
+  select * into v_res
+    from appora_private.ai_credit_reservations
+   where request_id=p_request_id and user_id=p_user_id
+   for update;
+
+  if not found then
+    return jsonb_build_object('ok',true,'duplicate',false,'status','not_found','restored_credits',0);
+  end if;
+
+  if v_res.status='released' then
+    select balance into v_balance from appora_private.credit_accounts where user_id=p_user_id;
+    return jsonb_build_object('ok',true,'duplicate',true,'status','released','balance',v_balance);
+  end if;
+
+  if v_res.status<>'reserved' then
+    raise exception 'ai_reservation_already_settled';
+  end if;
+
+  v_restored := appora_private.restore_ai_reservation_credits(
+    p_user_id,p_request_id,v_res.reserved_credits,p_reason
+  );
+
+  update appora_private.ai_credit_reservations
+     set status='released',updated_at=now()
+   where request_id=p_request_id and user_id=p_user_id;
+
+  select balance into v_balance from appora_private.credit_accounts where user_id=p_user_id;
+  return jsonb_build_object(
+    'ok',true,'duplicate',false,'status','released',
+    'restored_credits',v_restored,'balance',v_balance
+  );
+end;
+$function$;
+
+-- A queued Generate worker can fail before it ever claims the job. Bind its
+-- verified workflow run in the same terminal UPDATE, avoiding an intermediate
+-- non-terminal write while deletion is pending.
+create or replace function appora_private.fail_ai_generation_job(
+  p_job_id uuid, p_github_run_id bigint, p_error_code text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_job public.ai_generation_jobs%rowtype;
+  v_res appora_private.ai_credit_reservations%rowtype;
+  v_release jsonb;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
+
+  select * into v_job from public.ai_generation_jobs where id=p_job_id for update;
+  if not found then return jsonb_build_object('ok',false,'reason','job_not_found'); end if;
+
+  if v_job.github_run_id is null then
+    if v_job.status <> 'queued' then raise exception 'ai_generation_runner_mismatch'; end if;
+  elsif v_job.github_run_id is distinct from p_github_run_id then
+    raise exception 'ai_generation_runner_mismatch';
+  end if;
+
+  if v_job.status='succeeded' then
+    return jsonb_build_object('ok',true,'status','succeeded','already_saved',true);
+  end if;
+  if v_job.status='failed' then
+    return jsonb_build_object('ok',true,'status','failed','duplicate',true);
+  end if;
+
+  perform set_config('appora.account_deletion_worker_refund','on',true);
+
+  select * into v_res from appora_private.ai_credit_reservations
+   where request_id=v_job.request_id and user_id=v_job.user_id for update;
+  if found and v_res.status='reserved' then
+    v_release := appora_private.release_ai_credits(v_job.user_id,v_job.request_id,'generation_failed');
+  elsif found and v_res.status='settled' then
+    raise exception 'cannot_fail_settled_generation';
+  end if;
+
+  update public.ai_generation_jobs
+     set status='failed',
+         github_run_id=coalesce(github_run_id,p_github_run_id),
+         error_code=left(coalesce(nullif(p_error_code,''),'generation_failed'),80),
+         updated_at=now()
+   where id=p_job_id;
+
+  return jsonb_build_object('ok',true,'status','failed',
+    'credits_released',coalesce(v_release->>'status','not_reserved'));
+end;
+$function$;
+
+-- Queued Edit jobs may fail at claim time when deletion has already started.
+-- Permit a verified run to bind and fail that queued job, and skip per-app
+-- failure counters for accounts that are already being deleted.
+create or replace function appora_private.fail_ai_edit_job(
+  p_job_id uuid, p_github_run_id bigint, p_error_code text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_job public.ai_edit_jobs%rowtype;
+  v_res appora_private.ai_credit_reservations%rowtype;
+  v_release jsonb;
+  v_code text;
+  v_limit jsonb;
+  v_deleting boolean;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
+
+  select * into v_job from public.ai_edit_jobs where id=p_job_id for update;
+  if not found then return jsonb_build_object('ok',false,'reason','job_not_found'); end if;
+
+  if v_job.github_run_id is null then
+    if v_job.status <> 'queued' then raise exception 'ai_edit_runner_mismatch'; end if;
+  elsif v_job.github_run_id is distinct from p_github_run_id then
+    raise exception 'ai_edit_runner_mismatch';
+  end if;
+
+  if v_job.status='succeeded' then
+    return jsonb_build_object('ok',true,'status','succeeded','already_saved',true);
+  end if;
+  if v_job.status='failed' then
+    return jsonb_build_object('ok',true,'status','failed','duplicate',true);
+  end if;
+
+  v_deleting := appora_private.is_account_deletion_pending(v_job.user_id);
+  if v_deleting then perform set_config('appora.account_deletion_worker_refund','on',true); end if;
+
+  select * into v_res from appora_private.ai_credit_reservations
+   where request_id=v_job.request_id and user_id=v_job.user_id for update;
+  if found and v_res.status='reserved' then
+    v_release := appora_private.release_ai_credits(v_job.user_id,v_job.request_id,'edit_failed');
+  elsif found and v_res.status='settled' then
+    raise exception 'cannot_fail_settled_edit';
+  end if;
+
+  v_code:=left(coalesce(nullif(p_error_code,''),'edit_failed'),80);
+  if not v_deleting then
+    if v_code='provider_temporary_failure' then
+      perform appora_private.set_ai_edit_provider_cooldown(v_job.user_id,v_job.app_id);
+    elsif v_code not in ('workflow_dispatch_failed','worker_failed','runner_timeout','provider_usage_metadata_missing') then
+      v_limit:=appora_private.record_ai_edit_failure(v_job.user_id,v_job.app_id);
+    end if;
+  end if;
+
+  update public.ai_edit_jobs
+     set status='failed',
+         github_run_id=coalesce(github_run_id,p_github_run_id),
+         error_code=v_code,
+         updated_at=now()
+   where id=p_job_id;
+
+  return jsonb_build_object('ok',true,'status','failed',
+    'credits_released',coalesce(v_release->>'status','not_reserved'),
+    'failure_counted',v_limit is not null,
+    'failure_count',v_limit->'consecutive_failures',
+    'blocked',v_limit->'blocked');
+end;
+$function$;
+
+-- APK failure RPCs are invoked only from a server-side path or a workflow
+-- whose repository, branch, event and workflow file were verified by its Edge
+-- Function. A queued job is a valid failure/refund target too.
+create or replace function public.fail_customer_apk_build_job(
+  p_job_id uuid, p_error_code text default 'apk_build_failed'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_job public.apk_build_jobs%rowtype;
+  v_refund jsonb;
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise exception 'not_authorized';
+  end if;
+
+  select * into v_job from public.apk_build_jobs where id=p_job_id for update;
+  if not found then return jsonb_build_object('ok',false,'reason','job_not_found'); end if;
+  if v_job.status='completed' then
+    return jsonb_build_object('ok',true,'status','completed','refunded',false);
+  end if;
+  if v_job.status='failed' and v_job.credits_refunded then
+    return jsonb_build_object('ok',true,'status','failed','refunded',true,'duplicate',true);
+  end if;
+
+  perform set_config('appora.account_deletion_worker_refund','on',true);
+
+  if v_job.credits_charged>0 and not v_job.credits_refunded then
+    v_refund := appora_private.grant_credits(
+      v_job.user_id,v_job.credits_charged,'refund','apk_build_failed',
+      'apk-build-refund:'||v_job.id::text,null,
+      jsonb_build_object('job_id',v_job.id,'app_id',v_job.app_id,
+        'reason',coalesce(p_error_code,'apk_build_failed'))
+    );
+  end if;
+
+  update public.apk_build_jobs
+     set status='failed',
+         error_code=coalesce(nullif(trim(p_error_code),''),'apk_build_failed'),
+         credits_refunded=(credits_charged>0),
+         updated_at=now()
+   where id=p_job_id;
+
+  return jsonb_build_object('ok',true,'status','failed',
+    'refunded',(v_job.credits_charged>0),'refund',coalesce(v_refund,'{}'::jsonb));
+end;
+$function$;
