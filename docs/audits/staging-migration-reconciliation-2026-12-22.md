@@ -262,3 +262,11 @@ The recovered remote history includes `ai_credit_reservations_foundation`, `ai_c
 ### Decision
 
 The current live reservation and atomic-save behavior reflects multiple later migrations beyond the base repository snapshot. The archive retains the exact remote SQL, but source-file reconstruction and migration ordering must be reviewed as a separate source-recovery task. Do not replay the archived foundation/wrapper/save SQL or overwrite the live routines. No schema writes, migration repair, deployment, merge, or Production action occurred.
+
+
+## Razorpay webhook source and live Staging review (2026-12-22)
+
+- The live Staging `razorpay-webhook` Edge Function is ACTIVE, version 4, with platform JWT verification disabled as expected for a provider webhook. Its deployed source was retrieved and matches the repository handler: it requires the configured webhook secret, verifies the HMAC-SHA256 signature against the raw request body before parsing JSON, validates event/signature headers and body size, and only then calls the database RPC using the server key.
+- The live `process_razorpay_webhook_event` routine is postgres-owned SECURITY DEFINER with empty search_path; EXECUTE is service_role-only. It enforces event-ID idempotency, rejects payload mismatches for a reused event ID, processes only `payment.captured`, validates INR/captured/amount/order/payment identity, checks that the order is eligible and in a fulfillable state, and invokes the locked payment fulfillment routine in the same transaction.
+- The private `razorpay_webhook_events` table has RLS enabled, a primary key on event_id, and service_role-only table privileges in the inspected privilege view; anon/authenticated have no table access.
+- The historical remote SQL and current repository migration still show a content-drift classification; the live definition was reviewed as the current runtime authority. No webhook or payment records were modified and no live payment was initiated. This is code/catalog review, not an end-to-end signed webhook test.
