@@ -23,6 +23,9 @@ Deno.serve(async(req:Request)=>{
      !Number.isSafeInteger(b.reserved_credits)||b.reserved_credits<=0||b.reserved_credits>1000000)
     return json({error:"Invalid generation request"},400);
   const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:deleting,error:deletionCheckError}=await admin.rpc("appora_is_account_deletion_pending",{p_user_id:userData.user.id});
+  if(deletionCheckError)return json({error:"Unable to verify account status"},503);
+  if(deleting===true)return json({error:"Account deletion is in progress"},409);
   const {data:created,error:createError}=await admin.rpc("appora_create_ai_generation_job",{
     p_job_id:b.request_id,p_user_id:userData.user.id,p_request_id:b.request_id,p_appora_app_id:b.appora_app_id,
     p_app_name:b.app_name.trim(),p_app_idea:b.app_idea.trim(),p_prompt:b.prompt,p_reserved_credits:b.reserved_credits
