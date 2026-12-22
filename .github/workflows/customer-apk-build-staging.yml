@@ -98,6 +98,17 @@ jobs:
           set -euo pipefail
           cd customer-android
           gradle --no-daemon assembleDebug -PAPP_PACKAGE="$APP_PACKAGE" -PAPP_VERSION_CODE="$APP_VERSION_CODE" -PAPP_VERSION_NAME="$APP_VERSION_NAME"
+      - name: Verify APK signature and Android package
+        env:
+          PACKAGE_NAME: ${{ steps.claim.outputs.package_name }}
+        run: |
+          set -euo pipefail
+          apk="customer-android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          actual_package="$(aapt dump badging "$apk" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          test -n "$actual_package"
+          test "$actual_package" = "$PACKAGE_NAME"
       - name: Upload APK to Staging private storage and finalize
         env:
           JOB_ID: ${{ inputs.job_id }}
