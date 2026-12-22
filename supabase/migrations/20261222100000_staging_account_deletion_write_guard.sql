@@ -236,3 +236,66 @@ revoke all on function appora_private.cleanup_account_deletion_data(uuid) from p
 revoke all on function public.appora_cleanup_account_deletion_data(uuid) from public, anon, authenticated;
 grant execute on function appora_private.cleanup_account_deletion_data(uuid) to service_role;
 grant execute on function public.appora_cleanup_account_deletion_data(uuid) to service_role;
+
+
+create or replace function appora_private.get_account_deletion_request(p_request_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v appora_private.account_deletion_requests%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
+  select * into v from appora_private.account_deletion_requests where request_id=p_request_id;
+  if not found then return jsonb_build_object('ok',false,'reason','request_not_found'); end if;
+  return jsonb_build_object('ok',true,'user_id',v.user_id,'status',v.status,'request_id',v.request_id);
+end;
+$$;
+
+create or replace function public.appora_get_account_deletion_request(p_request_id uuid)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$ select appora_private.get_account_deletion_request(p_request_id); $$;
+
+create or replace function appora_private.update_account_deletion_request(
+  p_request_id uuid, p_status text, p_error_code text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v appora_private.account_deletion_requests%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
+  if p_status not in ('requested','processing','failed') then raise exception 'invalid_deletion_status'; end if;
+  update appora_private.account_deletion_requests
+     set status=p_status, updated_at=now(), last_error_code=left(p_error_code,80),
+         completed_at=null
+   where request_id=p_request_id
+   returning * into v;
+  if not found then return jsonb_build_object('ok',false,'reason','request_not_found'); end if;
+  return jsonb_build_object('ok',true,'status',v.status,'request_id',v.request_id);
+end;
+$$;
+
+create or replace function public.appora_update_account_deletion_request(
+  p_request_id uuid, p_status text, p_error_code text default null
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$ select appora_private.update_account_deletion_request($1,$2,$3); $$;
+
+revoke all on function appora_private.get_account_deletion_request(uuid) from public, anon, authenticated;
+revoke all on function public.appora_get_account_deletion_request(uuid) from public, anon, authenticated;
+revoke all on function appora_private.update_account_deletion_request(uuid,text,text) from public, anon, authenticated;
+revoke all on function public.appora_update_account_deletion_request(uuid,text,text) from public, anon, authenticated;
+grant execute on function appora_private.get_account_deletion_request(uuid) to service_role;
+grant execute on function public.appora_get_account_deletion_request(uuid) to service_role;
+grant execute on function appora_private.update_account_deletion_request(uuid,text,text) to service_role;
+grant execute on function public.appora_update_account_deletion_request(uuid,text,text) to service_role;
