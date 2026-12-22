@@ -215,7 +215,146 @@ begin
   cleanup_req := (result->>'request_id')::uuid;
   result := public.appora_claim_account_deletion_request(cleanup_req);
   if result->>'status' <> 'processing' then raise exception 'cleanup request was not claimed: %', result; end if;
-  if coalesce(result->>'worker_token','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+  if coalesce(result->>'worker_token','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}  if public.appora_touch_account_deletion_request(cleanup_req,(result->>'worker_token')::uuid) is not true then
+    raise exception 'processing deletion lease heartbeat did not refresh';
+  end if;
+  if public.appora_touch_account_deletion_request(cleanup_req,gen_random_uuid()) is not false then
+    raise exception 'stale worker token unexpectedly refreshed deletion lease';
+  end if;
+  result := public.appora_cleanup_account_deletion_data(u2);
+  if result->>'status' <> 'database_rows_cleaned' then raise exception 'database cleanup failed: %', result; end if;
+
+  if exists(select 1 from public.user_apps where user_id=u2)
+     or exists(select 1 from public.appora_app_data where user_id=u2)
+     or exists(select 1 from public.customer_profiles where user_id=u2)
+     or exists(select 1 from public.support_messages where user_id=u2)
+     or exists(select 1 from public.app_notifications where user_id=u2)
+     or exists(select 1 from public.ai_usage_events where user_id=u2)
+     or exists(select 1 from appora_private.credit_accounts where user_id=u2)
+     or exists(select 1 from appora_private.credit_grants where user_id=u2)
+     or exists(select 1 from appora_private.credit_ledger where user_id=u2)
+     or exists(select 1 from appora_private.ai_credit_reservations where user_id=u2)
+     or exists(select 1 from appora_private.ai_edit_failure_limits where user_id=u2)
+     or exists(select 1 from appora_private.app_entitlements where user_id=u2)
+     or exists(select 1 from appora_private.billing_subscriptions where user_id=u2) then
+    raise exception 'database cleanup left user-owned rows';
+  end if;
+
+  result := public.appora_mark_account_deletion_tombstone(u2);
+  if result->>'ok' <> 'true' then raise exception 'tombstone creation failed: %', result; end if;
+  delete from auth.users where id=u2;
+
+  perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',u2::text)::text,true);
+  blocked := public.appora_is_account_deletion_blocked();
+  if blocked is not true then raise exception 'post-Auth tombstone did not block stale JWT'; end if;
+
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+  update appora_private.account_deletion_tombstones set expires_at=now()-interval '1 second' where user_id=u2;
+  n := public.appora_cleanup_expired_account_deletion_tombstones();
+  if n <> 1 then raise exception 'expired tombstone cleanup expected 1 row, got %',n; end if;
+  perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',u2::text)::text,true);
+  blocked := public.appora_is_account_deletion_blocked();
+  if blocked is true then raise exception 'expired tombstone remained active'; end if;
+
+  -- A separate account proves the DB cleanup RPC refuses active jobs, then
+  -- accepts the trusted terminal failure callback and can safely retry.
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+  insert into public.ai_generation_jobs(id,request_id,user_id,status,github_run_id)
+  values(active_job,active_req,u3,'running',303);
+  result := public.appora_request_account_deletion(u3);
+  cleanup_req := (result->>'request_id')::uuid;
+  result := public.appora_claim_account_deletion_request(cleanup_req);
+  if result->>'status' <> 'processing' then raise exception 'active-job request was not claimed'; end if;
+
+  begin
+    perform public.appora_cleanup_account_deletion_data(u3);
+    raise exception 'expected active job to block deletion';
+  exception when others then
+    if sqlerrm <> 'active_jobs_pending' then raise; end if;
+  end;
+
+  result := appora_private.fail_ai_generation_job(active_job,303,'test_active_job_failure');
+  if result->>'status' <> 'failed' then raise exception 'active generation job could not be terminally failed: %',result; end if;
+  result := public.appora_cleanup_account_deletion_data(u3);
+  if result->>'status' <> 'database_rows_cleaned' then raise exception 'cleanup retry after terminal failure failed: %',result; end if;
+  perform public.appora_mark_account_deletion_tombstone(u3);
+  delete from auth.users where id=u3;
+end;
+$$;
+
+rollback;
+ then raise exception 'claim did not return a valid worker lease token'; end if;
+  if public.appora_touch_account_deletion_request(cleanup_req,(result->>'worker_token')::uuid) is not true then
+    raise exception 'processing deletion lease heartbeat did not refresh';
+  end if;
+  if public.appora_touch_account_deletion_request(cleanup_req,gen_random_uuid()) is not false then
+    raise exception 'stale worker token unexpectedly refreshed deletion lease';
+  end if;
+  result := public.appora_cleanup_account_deletion_data(u2);
+  if result->>'status' <> 'database_rows_cleaned' then raise exception 'database cleanup failed: %', result; end if;
+
+  if exists(select 1 from public.user_apps where user_id=u2)
+     or exists(select 1 from public.appora_app_data where user_id=u2)
+     or exists(select 1 from public.customer_profiles where user_id=u2)
+     or exists(select 1 from public.support_messages where user_id=u2)
+     or exists(select 1 from public.app_notifications where user_id=u2)
+     or exists(select 1 from public.ai_usage_events where user_id=u2)
+     or exists(select 1 from appora_private.credit_accounts where user_id=u2)
+     or exists(select 1 from appora_private.credit_grants where user_id=u2)
+     or exists(select 1 from appora_private.credit_ledger where user_id=u2)
+     or exists(select 1 from appora_private.ai_credit_reservations where user_id=u2)
+     or exists(select 1 from appora_private.ai_edit_failure_limits where user_id=u2)
+     or exists(select 1 from appora_private.app_entitlements where user_id=u2)
+     or exists(select 1 from appora_private.billing_subscriptions where user_id=u2) then
+    raise exception 'database cleanup left user-owned rows';
+  end if;
+
+  result := public.appora_mark_account_deletion_tombstone(u2);
+  if result->>'ok' <> 'true' then raise exception 'tombstone creation failed: %', result; end if;
+  delete from auth.users where id=u2;
+
+  perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',u2::text)::text,true);
+  blocked := public.appora_is_account_deletion_blocked();
+  if blocked is not true then raise exception 'post-Auth tombstone did not block stale JWT'; end if;
+
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+  update appora_private.account_deletion_tombstones set expires_at=now()-interval '1 second' where user_id=u2;
+  n := public.appora_cleanup_expired_account_deletion_tombstones();
+  if n <> 1 then raise exception 'expired tombstone cleanup expected 1 row, got %',n; end if;
+  perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',u2::text)::text,true);
+  blocked := public.appora_is_account_deletion_blocked();
+  if blocked is true then raise exception 'expired tombstone remained active'; end if;
+
+  -- A separate account proves the DB cleanup RPC refuses active jobs, then
+  -- accepts the trusted terminal failure callback and can safely retry.
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+  insert into public.ai_generation_jobs(id,request_id,user_id,status,github_run_id)
+  values(active_job,active_req,u3,'running',303);
+  result := public.appora_request_account_deletion(u3);
+  cleanup_req := (result->>'request_id')::uuid;
+  result := public.appora_claim_account_deletion_request(cleanup_req);
+  if result->>'status' <> 'processing' then raise exception 'active-job request was not claimed'; end if;
+
+  begin
+    perform public.appora_cleanup_account_deletion_data(u3);
+    raise exception 'expected active job to block deletion';
+  exception when others then
+    if sqlerrm <> 'active_jobs_pending' then raise; end if;
+  end;
+
+  result := appora_private.fail_ai_generation_job(active_job,303,'test_active_job_failure');
+  if result->>'status' <> 'failed' then raise exception 'active generation job could not be terminally failed: %',result; end if;
+  result := public.appora_cleanup_account_deletion_data(u3);
+  if result->>'status' <> 'database_rows_cleaned' then raise exception 'cleanup retry after terminal failure failed: %',result; end if;
+  perform public.appora_mark_account_deletion_tombstone(u3);
+  delete from auth.users where id=u3;
+end;
+$$;
+
+rollback;
+ then
+    raise exception 'claim did not return a valid worker lease token';
+  end if;
   if public.appora_touch_account_deletion_request(cleanup_req,(result->>'worker_token')::uuid) is not true then
     raise exception 'processing deletion lease heartbeat did not refresh';
   end if;
