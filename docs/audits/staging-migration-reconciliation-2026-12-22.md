@@ -243,3 +243,22 @@ The recovered `apk_build_single_active_job_and_recovery` migration defines `crea
 ### Reconciliation conclusion
 
 These five historical migrations are not absent from Staging; they are missing as standalone SQL files in the current repository migration directory. The archive preserves their exact applied SQL, and the live object definitions show the expected evolved behavior. A future source-recovery PR should place them in a non-executable audit/archive area or reconstruct a reviewed migration-history representation—not replay them as new migrations. No files were restored into `supabase/migrations`, and no schema, deployment, or Production action occurred.
+
+
+## SQL-level review findings — AI credit reservation and atomic-save foundation (2026-12-22)
+
+### Historical source gaps and mapping
+
+The recovered remote history includes `ai_credit_reservations_foundation`, `ai_credit_service_rpc_wrappers`, and `lock_down_atomic_ai_generation_rpc` with no same-name repository migration files. The repository's `20261216120000_staging_atomic_ai_generation_save.sql` corresponds to the remote `atomic_ai_generation_save_and_settlement` migration by its atomic app-save/credit-settlement implementation, but the repository file also includes the public wrapper/grants that were separately recorded in the remote wrapper/lockdown history. Keep this as a many-to-one source mapping, not as proof that the original migration sequence is reproduced.
+
+### Live Staging routine and privilege observations
+
+- The live `appora_private.ai_credit_reservations` table has request_id as primary key, user_id, operation type, reserved/charged amounts, reservation status, grant allocations, usage metadata, and timestamps. It has RLS enabled and no direct service_role table grants in the inspected privilege view; access is through privileged database routines.
+- Live reserve, settle, release, restore, and generated-app save routines exist. They are postgres-owned SECURITY DEFINER functions with empty search_path. Service-role wrappers are present for reserve, settle, release, and save; private implementations are not directly exposed to anon/authenticated.
+- `release_ai_credits` includes the later safe-not-found behavior: if a reservation was never created, it returns status `not_found` and zero restored credits rather than raising an error.
+- `restore_ai_reservation_credits` writes the allowed `refund` ledger entry type and honors the later 7-day grace for monthly/yearly/bonus grants while restoring eligible allocations. It skips expired/ineligible grants and only restores the amount actually returned.
+- `save_ai_generated_app` validates the HTML/request fields, locks the matching reservation, inserts the customer app, settles actual usage, and records the saved app ID in the same transaction. Duplicate settled requests return the existing app ID rather than inserting a second app.
+
+### Decision
+
+The current live reservation and atomic-save behavior reflects multiple later migrations beyond the base repository snapshot. The archive retains the exact remote SQL, but source-file reconstruction and migration ordering must be reviewed as a separate source-recovery task. Do not replay the archived foundation/wrapper/save SQL or overwrite the live routines. No schema writes, migration repair, deployment, merge, or Production action occurred.
