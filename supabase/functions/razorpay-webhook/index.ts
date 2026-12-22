@@ -32,7 +32,10 @@ Deno.serve(async (req) => {
   try {
     const mode = (Deno.env.get("RAZORPAY_MODE") ?? "test").toLowerCase();
     if (mode !== "test" && mode !== "live") return json({ error: "Razorpay mode is not configured correctly" }, 503);
-    const secret = mode === "live"
+    // Keep payment checkout mode independent from webhook signature mode.
+    const webhookMode = (Deno.env.get("RAZORPAY_WEBHOOK_MODE") ?? mode).toLowerCase();
+    if (webhookMode !== "test" && webhookMode !== "live") return json({ error: "Razorpay webhook mode is not configured correctly" }, 503);
+    const secret = webhookMode === "live"
       ? Deno.env.get("RAZORPAY_LIVE_WEBHOOK_SECRET")
       : (Deno.env.get("RAZORPAY_TEST_WEBHOOK_SECRET") ?? Deno.env.get("RAZORPAY_WEBHOOK_SECRET"));
     if (!secret) {
