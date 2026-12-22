@@ -5,6 +5,9 @@ do $$
 declare
   u1 uuid := '11111111-1111-4111-8111-111111111111';
   u2 uuid := '22222222-2222-4222-8222-222222222222';
+  u3 uuid := '33333333-3333-4333-8333-333333333333';
+  active_job uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4';
+  active_req uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3';
   gen_job uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
   edit_job uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
   apk_job uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3';
@@ -21,7 +24,8 @@ begin
   insert into auth.users(id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
   values
     (u1,'authenticated','authenticated','deletion-test-1@example.invalid','{}','{}','{}',now(),now()),
-    (u2,'authenticated','authenticated','deletion-test-2@example.invalid','{}','{}','{}',now(),now());
+    (u2,'authenticated','authenticated','deletion-test-2@example.invalid','{}','{}','{}',now(),now()),
+    (u3,'authenticated','authenticated','deletion-test-3@example.invalid','{}','{}','{}',now(),now());
 
   perform set_config('request.jwt.claims','{"role":"service_role"}',true);
 
@@ -213,7 +217,31 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',u2::text)::text,true);
   blocked := public.appora_is_account_deletion_blocked();
   if blocked is true then raise exception 'expired tombstone remained active'; end if;
+
+  -- A separate account proves the DB cleanup RPC refuses active jobs, then
+  -- accepts the trusted terminal failure callback and can safely retry.
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+  insert into public.ai_generation_jobs(id,request_id,user_id,status,github_run_id)
+  values(active_job,active_req,u3,'running',303);
+  result := public.appora_request_account_deletion(u3);
+  cleanup_req := (result->>'request_id')::uuid;
+  result := public.appora_claim_account_deletion_request(cleanup_req);
+  if result->>'status' <> 'processing' then raise exception 'active-job request was not claimed'; end if;
+
+  begin
+    perform public.appora_cleanup_account_deletion_data(u3);
+    raise exception 'expected active job to block deletion';
+  exception when others then
+    if sqlerrm <> 'active_jobs_pending' then raise; end if;
+  end;
+
+  result := appora_private.fail_ai_generation_job(active_job,303,'test_active_job_failure');
+  if result->>'status' <> 'failed' then raise exception 'active generation job could not be terminally failed: %',result; end if;
+  result := public.appora_cleanup_account_deletion_data(u3);
+  if result->>'status' <> 'database_rows_cleaned' then raise exception 'cleanup retry after terminal failure failed: %',result; end if;
+  perform public.appora_mark_account_deletion_tombstone(u3);
+  delete from auth.users where id=u3;
 end;
-$$;
+$;
 
 rollback;
