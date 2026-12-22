@@ -1,0 +1,76 @@
+name: APPORA account deletion staging checks
+
+on:
+  push:
+    branches:
+      - feature/account-deletion-staging
+    paths:
+      - "supabase/functions/**"
+      - "supabase/migrations/**"
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/account-deletion-staging-checks.yml"
+  pull_request:
+    branches:
+      - staging/appora-staging
+    paths:
+      - "supabase/functions/**"
+      - "supabase/migrations/**"
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/account-deletion-staging-checks.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: account-deletion-staging-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  edge-function-types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check account deletion and affected worker functions
+        run: |
+          deno check \
+            supabase/functions/request-account-deletion/index.ts \
+            supabase/functions/process-account-deletion/index.ts \
+            supabase/functions/appora-ai-credit-billing/index.ts \
+            supabase/functions/fail-ai-generation/index.ts \
+            supabase/functions/fail-customer-apk-build/index.ts \
+            supabase/functions/stage-customer-app-for-apk/index.ts \
+            supabase/functions/claim-customer-apk-build/index.ts \
+            supabase/functions/complete-customer-apk-build/index.ts \
+            supabase/functions/ai-edit-job-runner/index.ts \
+            supabase/functions/stage-ai-edit/index.ts \
+            supabase/functions/stage-ai-generation/index.ts \
+            supabase/functions/claim-ai-generation/index.ts \
+            supabase/functions/complete-ai-generation/index.ts
+  python-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check Python syntax
+        run: python -m py_compile app.py ai_pricing.py appora_cloud_support.py scripts/ai_generation_worker.py scripts/ai_edit_worker.py
+      - name: Test Gemini pricing schedule and credit calculation
+        run: python -m unittest tests/test_ai_pricing.py
+      - name: Check offline runtime JavaScript and API contract
+        run: python tests/check_offline_runtime.py
