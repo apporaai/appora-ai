@@ -172,3 +172,11 @@ This was a catalog privilege review, not a runtime impersonation test or full SE
 ### Search-path schema CREATE privilege check — follow-up
 
 The non-empty search_path on the three AI edit-limit helpers was checked against live schema privileges. Staging reports CREATE=false for anon, authenticated, and service_role on both public and appora_private; only postgres has CREATE. appora_private USAGE is also false for anon/authenticated and true for service_role. The inspected helpers qualify their table references with appora_private/public, and the path begins with pg_catalog. Therefore, the suspected object-shadowing route through those application roles is not present in the current Staging grants. This resolves that specific schema-CREATE concern, but is not a complete dependency audit of every SECURITY DEFINER routine.
+
+
+## AI job, edit-limit, and notification access review (read-only, 2026-12-22)
+
+- `public.ai_generation_jobs` has RLS enabled and a service_role-only all-operations policy. `public.ai_edit_jobs` and `public.apk_build_jobs` have RLS enabled and no client policies; service_role has table privileges. This keeps job records out of ordinary authenticated customer access.
+- `appora_private.ai_edit_failure_limits`, `credit_grants`, and `credit_ledger` have RLS enabled, no anon/authenticated table access, and service_role table access. `ai_credit_reservations` has RLS enabled and no direct anon/authenticated or service_role table grants in the inspected privilege view; its privileged access is through database-owned routines.
+- `public.app_notifications` has RLS enabled. Authenticated users have a SELECT policy restricted to `auth.uid() = user_id`, plus an UPDATE policy with the same ownership condition. Column privileges restrict authenticated UPDATE to `read_at` only; all other notification fields are SELECT-only for customers. This matches the intended mark-as-read model.
+- These checks are catalog/RLS/column-privilege observations, not cross-account runtime tests. No policy or privilege was changed.
