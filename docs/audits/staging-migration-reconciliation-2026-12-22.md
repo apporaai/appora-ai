@@ -21,6 +21,17 @@ This is a read-only reconciliation report. "Exact" means the repository SQL equa
 
 The archive contains 55 original SQL statement strings (219,531 SQL characters). It is JSON outside `supabase/migrations`, not an executable migration.
 
+
+### Secondary drift triage (heuristic, not a SQL semantic proof)
+A second pass removed line comments and block comments, collapsed whitespace, and lowercased text for the 20 content-drift cases. **5 of 20** then normalized equal (likely formatting/comment-only differences); **15 of 20** still differ after that normalization and require actual SQL review. This heuristic does not parse SQL literals or prove semantic equivalence, so none of the 20 should be auto-replaced or replayed.
+
+A separate read-only catalog inspection of the live Staging function definitions verified these current behavior markers:
+- `fulfill_payment_order`: 24-hour top-up fallback without an active subscription; top-ups follow active subscription expiry; launch plan credit mappings include monthly Basic 800, Pro 1,700, Business 3,500 and yearly Business 16,000.
+- `expire_credit_grants`: subscription/yearly/bonus grants use the 7-day grace boundary; top-ups expire at their own expiry.
+- `get_billing_summary`: returns `grace_deadline` and `grace_active` fields.
+
+These are live function-definition checks only, not customer transaction tests or proof that every historical migration is reconciled.
+
 ## Remote-to-repository mapping
 
 | Remote version | Remote migration name | Repository file | SQL comparison |
