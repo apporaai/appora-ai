@@ -25,11 +25,20 @@ Deno.serve(async (req: Request) => {
     const { data: job, error } = await db.from("apk_build_jobs").select("id,user_id,app_id,status,github_run_id").eq("id", jobId).eq("status", "building").eq("github_run_id", Number(runId)).maybeSingle();
     if (error) return json({ error: "Unable to validate build job" }, 500);
     if (!job) return json({ error: "Job or runner mismatch" }, 404);
+    const { data: deletingBeforeUpload, error: deletionCheckError } = await db.rpc("appora_is_account_deletion_pending", { p_user_id: job.user_id });
+    if (deletionCheckError) return json({ error: "Unable to verify account status" }, 503);
+    if (deletingBeforeUpload === true) return json({ error: "Account deletion is in progress" }, 409);
     const { data: app, error: ae } = await db.from("user_apps").select("id").eq("id", job.app_id).eq("user_id", job.user_id).maybeSingle();
     if (ae || !app) return json({ error: "App ownership validation failed" }, 404);
     const path = `${job.user_id}/${job.app_id}/${job.id}/app.apk`;
     const { error: up } = await db.storage.from("customer-apps").upload(path, apk, { contentType: "application/vnd.android.package-archive", cacheControl: "3600", upsert: false });
     if (up) return json({ error: "Unable to store APK" }, 500);
+    // Re-check after upload: if deletion began during the Storage write, remove this late artifact.
+    const { data: deletingAfterUpload, error: postUploadCheckError } = await db.rpc("appora_is_account_deletion_pending", { p_user_id: job.user_id });
+    if (postUploadCheckError || deletingAfterUpload === true) {
+      await db.storage.from("customer-apps").remove([path]);
+      return json({ error: postUploadCheckError ? "Unable to verify account status" : "Account deletion is in progress" }, postUploadCheckError ? 503 : 409);
+    }
     const { data: done, error: de } = await db.from("apk_build_jobs").update({ status: "completed", apk_storage_path: path, error_code: null, updated_at: new Date().toISOString() }).eq("id", job.id).eq("status", "building").eq("github_run_id", Number(runId)).select("id").maybeSingle();
     if (de || !done) { await db.storage.from("customer-apps").remove([path]); return json({ error: "Unable to finalize APK" }, 500); }
     return json({ status: "completed", job_id: job.id });
