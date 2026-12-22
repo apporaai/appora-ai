@@ -270,3 +270,25 @@ The current live reservation and atomic-save behavior reflects multiple later mi
 - The live `process_razorpay_webhook_event` routine is postgres-owned SECURITY DEFINER with empty search_path; EXECUTE is service_role-only. It enforces event-ID idempotency, rejects payload mismatches for a reused event ID, processes only `payment.captured`, validates INR/captured/amount/order/payment identity, checks that the order is eligible and in a fulfillable state, and invokes the locked payment fulfillment routine in the same transaction.
 - The private `razorpay_webhook_events` table has RLS enabled, a primary key on event_id, and service_role-only table privileges in the inspected privilege view; anon/authenticated have no table access.
 - The historical remote SQL and current repository migration still show a content-drift classification; the live definition was reviewed as the current runtime authority. No webhook or payment records were modified and no live payment was initiated. This is code/catalog review, not an end-to-end signed webhook test.
+
+
+## SQL-level review findings — subscription grace, expiry, and top-up validity tranche (2026-12-22)
+
+### Live Staging policy behavior verified from current function definitions
+
+- Subscription/yearly/bonus grants expire only when `expires_at + 7 days <= now()`. The consumption routine still permits those grants while `expires_at > now() - 7 days`; AI reservation restoration uses the same strict grace boundary. At the exact 7-day deadline, grants are no longer spendable/restorable and the expiry routine can expire them.
+- On subscription purchase, the live fulfillment routine checks the most recent subscription end. If no subscription is currently active and the previous end is within the 7-day window, it carries forward remaining eligible `monthly_plan`, `yearly_plan`, and `bonus` grants by moving their expiry to the new subscription end. It then grants the new plan's full credits and a new 100-credit subscription bonus. The returned metadata records whether grace carry-forward applied.
+- If the previous subscription is outside the 7-day window, the old plan/bonus grants are expired before the new grant is issued; the signup welcome bonus is attached to the old subscription end if it had remained without an expiry.
+- Top-up grants do not receive the subscription grace. Live fulfillment sets top-up expiry to the active monthly/yearly subscription end, or to 24 hours after purchase when there is no active subscription. The expiry function treats top-ups and other non-plan grants as expiring at `expires_at` itself.
+- The current `get_billing_summary` definition returns the latest subscription and its `grace_deadline` / `grace_active` values alongside recent payments and credit history.
+
+### Historical migration mapping and superseded top-up policy
+
+- The recovered remote migration `approved_topup_credit_validity_later_of_seven_days_or_plan_expiry` (20261217015236) temporarily changed top-up validity to the later of 7 days or subscription expiry. The subsequent applied remote migration `restore_original_24_hour_topup_validity` (20261217015615) reverted that policy to the current 24-hour fallback / active-subscription-expiry behavior. The repository has a corresponding 7-day historical migration file and a separate 24-hour policy file. The 7-day migration is superseded and must not be replayed.
+- The repository `20261219090024_fix_credit_expiry_accounting.sql` is compactly formatted but preserves the same expiry accounting logic as the recovered remote record and current live function: zero the grant, subtract its remaining amount, write one idempotent expiry ledger entry, and report totals.
+- The repository `20261219090110_customer_subscription_expiry_and_grace_visibility.sql` is a near-equivalent compact representation of the remote `customer_subscription_expiry_and_grace_visibility` migration. Live Staging includes the latest-subscription grace fields and credit/payment history.
+- Migration source layout remains non-one-to-one: the remote `subscription_credit_7_day_grace_and_100_bonus` contains several function definitions, while the repository same-name file contains only the expiry function; later consume/restore/summary/fulfillment definitions are bundled into the repository backfill file. The remote backfill record itself contains signup-bonus backfill and a later fulfillment replacement. The archive preserves both exact remote records; do not replay either historical file as a standalone current-state migration.
+
+### Verification boundary
+
+All observations above are read-only source and live catalog/function-definition checks. No customer credit balances or grants were read or changed, no test payment was created, and no SQL migration, deployment, merge, Vault/cron change, or Production action was performed. This does not substitute for an isolated end-to-end renewal/expiry test, which should be run against disposable fixtures before approving deployment.
