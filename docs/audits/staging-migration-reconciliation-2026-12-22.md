@@ -167,3 +167,8 @@ A live catalog query checked function ownership, SECURITY DEFINER status, search
 - Three private durable-generation implementation functions (`create_ai_generation_job`, `complete_ai_generation_job`, `fail_ai_generation_job`) are not directly executable by service_role; their public service-role-only wrappers are executable by service_role. This is consistent with a wrapper-mediated privilege boundary, subject to confirming wrapper bodies call only the intended private routines.
 
 This was a catalog privilege review, not a runtime impersonation test or full SECURITY DEFINER dependency audit. The AI edit-limit helpers' non-empty search_path remains a review item: confirm no untrusted role can create objects in those schemas and inspect all unqualified references before treating the hardening review as complete. No ACL or function was changed.
+
+
+### Search-path schema CREATE privilege check — follow-up
+
+The non-empty search_path on the three AI edit-limit helpers was checked against live schema privileges. Staging reports CREATE=false for anon, authenticated, and service_role on both public and appora_private; only postgres has CREATE. appora_private USAGE is also false for anon/authenticated and true for service_role. The inspected helpers qualify their table references with appora_private/public, and the path begins with pg_catalog. Therefore, the suspected object-shadowing route through those application roles is not present in the current Staging grants. This resolves that specific schema-CREATE concern, but is not a complete dependency audit of every SECURITY DEFINER routine.
