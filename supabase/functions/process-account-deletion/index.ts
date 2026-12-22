@@ -13,7 +13,7 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function removeUserPrefix(admin: ReturnType<typeof createClient>, userId: string) {
+async function removeUserPrefix(admin: any, userId: string) {
   const bucket = admin.storage.from("customer-apps");
   const files: string[] = [];
   const MAX_OBJECTS = 10000;
