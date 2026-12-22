@@ -44,7 +44,14 @@ Deno.serve(async (req: Request) => {
 
     const { error: uploadError } = await admin.storage.from("customer-apps").upload(storagePath, new Blob([app.html_content], { type: "text/html;charset=utf-8" }), { contentType: "text/html; charset=utf-8", cacheControl: "300", upsert: true });
     if (uploadError) {
-      await admin.rpc("fail_customer_apk_build_job", { p_job_id: jobId, p_error_code: "html_stage_failed" });
+      const { data: failedJob, error: refundError } = await admin.rpc("fail_customer_apk_build_job", {
+        p_job_id: jobId,
+        p_error_code: "html_stage_failed",
+      });
+      if (refundError || failedJob?.ok !== true) {
+        console.error("Could not confirm APK staging failure/refund", refundError?.message ?? failedJob?.reason ?? "refund_not_confirmed");
+        return json({ error: "Unable to stage app HTML; refund confirmation requires review." }, 500);
+      }
       return json({ error: "Unable to stage app HTML; reserved Credits have been refunded." }, 500);
     }
 
