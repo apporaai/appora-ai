@@ -439,3 +439,11 @@ Payment retention/anonymization is a policy and accounting decision, not a code-
 - Commits: migration `e91466634fa03446d2456ea571e8ac7c5429860a`; worker `e44199eab45729705187e0a15c516a829b260078`; SQL assertion `29bdb6dde0e81640a8b20faa9412caa48b5b0118`.
 - CI for the latest head has not yet been confirmed complete. No pass is claimed.
 - Feature branch only; no Staging/Production migration, deployment, merge, data, secret, or cron change.
+
+
+## Ownership-transfer regression test correction (2026-12-22)
+
+- The first local Postgres run of the new ownership-transfer assertions failed on the inbound-transfer case because the test attempted to UPDATE a user_apps row for the second user before seeding one; zero rows were affected, so the assertion correctly reported that it had not exercised the trigger.
+- Added a dedicated non-pending user's seed row before both transfer-direction tests and remove it afterward. This makes the inbound UPDATE target a real row and ensures the trigger's OLD/NEW owner checks are exercised. No production/staging data is involved; the test runs in the disposable local CI database.
+- Test correction commit: `a75287a9ece57ffe72fddb651ca3d0efedb1d476`.
+- CI for this correction is pending; no pass is claimed.
