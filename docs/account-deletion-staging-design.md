@@ -15,18 +15,23 @@ Base branch: `staging/appora-staging`
 - `public.customer_profiles` stores name, email, optional phone, and creation time.
 - `public.support_messages` stores customer support messages.
 - `public.payment_orders` contains payment/order identifiers, amount, status, capture and fulfillment fields.
+- Staging FK inspection found that the user-owned app, profile, support, notification, AI job/usage, APK job, and credit tables reference `auth.users` with `ON DELETE CASCADE`.
+- Important exception: `public.payment_orders.user_id` references `auth.users(id)` with `ON DELETE RESTRICT`. Also, `appora_private.billing_subscriptions.payment_order_id` and `appora_private.app_entitlements.payment_order_id` reference payment orders with `ON DELETE RESTRICT`. Payment rows also have an app FK with `ON DELETE SET NULL`.
+- App-child relationships include cascading deletion from `public.user_apps` to APK jobs, edit jobs, app data and app entitlements; generation/edit job saved-app references use `ON DELETE SET NULL`.
+- Existing Staging triggers create notifications on AI/APK job insert/update and credit-ledger insert. No delete trigger was found on the inspected public/appora_private tables.
+- Generated customer apps use a local-first browser data layer (IndexedDB) and then synchronize to `public.appora_app_data`. Deleting the APPORA creator account can remove cloud data, but cannot remotely erase local browser data already stored on every end-user device/browser. This limitation must be explained clearly; do not claim complete remote erasure of those local copies.
 - Supabase Auth deletion must be server-side and Storage objects owned by a user must be removed before deleting that Auth user. Existing JWTs may remain valid until expiry after Auth deletion.
 
 ## Proposed deletion flow
 
 1. Customer signs in and requests deletion from account settings; require recent authentication/reauthentication where supported.
-2. Show a clear irreversible-action confirmation, explain what will be deleted and what limited records may be retained.
+2. Show a clear irreversible-action confirmation, explain what will be deleted and what limited records may be retained, and disclose the local-browser-data limitation where relevant.
 3. Create a deletion request with a random request ID and minimal status metadata; do not accept a target user ID from the browser.
 4. A trusted server-side Edge Function derives the user ID from the verified bearer token. Never expose the service-role key to Streamlit or the browser.
 5. Mark the request as processing and prevent new app-generation, editing, APK-build, or data-write jobs for that account while deletion runs.
 6. Enumerate and delete only that user's objects in the private `customer-apps` bucket, including HTML, APKs, and launcher icons. Verify the prefix/object ownership; never delete shared assets or another user's objects.
 7. Resolve all customer-owned database dependencies in a documented order. Delete customer app data, app records, support content and notifications; remove/anonymize eligible credit and subscription records.
-8. Handle payment/order records through an explicit retention map. Retain only records genuinely required for legal/accounting/security purposes and minimize or pseudonymize direct identifiers where lawful. Do not blindly cascade-delete or retain all fields. Confirm foreign-key behavior before implementation.
+8. Handle payment/order records through an explicit retention map. Because payment orders restrict Auth deletion and are referenced by subscription/entitlement rows, decide which accounting evidence must be retained, which direct identifiers can lawfully be pseudonymized, and how dependent subscription/entitlement rows are handled. Do not blindly cascade-delete or retain all fields. Do not delete payment evidence until the retention policy and legal/accounting requirements are reviewed.
 9. Delete the Auth user only after owned Storage objects and dependent rows have been handled successfully.
 10. Record completion with a non-identifying request ID/status, clear the session client-side, and tell the customer the request is complete.
 11. Make retries idempotent. If a step fails, keep a recoverable status and retry safely; do not report success until Auth deletion is confirmed.
@@ -34,7 +39,8 @@ Base branch: `staging/appora-staging`
 ## Required validation before coding is considered complete
 
 - Inspect every table, foreign key, trigger, RPC, Edge Function and Storage object path that can reference the customer.
-- Confirm the exact Staging payment-order FK behavior and define the retention/minimization map before changing schema or deletion logic.
+- Define and review the payment-order retention/minimization map before changing schema or deletion logic.
+- Decide and document how the product communicates and handles generated-app local browser data that cannot be remotely erased by APPORA.
 - Test with disposable synthetic Staging accounts only.
 - Verify customer A cannot delete customer B, unauthenticated requests fail, and another customer's rows/files remain unchanged.
 - Test partial failures and retries at each step.
