@@ -10,6 +10,8 @@ declare
   apk_job uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3';
   gen_req uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
   edit_req uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
+  gen_grant uuid := 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1';
+  edit_grant uuid := 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2';
   cleanup_req uuid;
   result jsonb;
   blocked boolean;
@@ -33,14 +35,14 @@ begin
 
   -- Seed two reserved AI operations and one queued APK build.
   insert into appora_private.credit_accounts(user_id,balance) values(u1,0);
-  insert into appora_private.credit_grants(user_id,grant_type,source,granted_amount,remaining_amount,idempotency_key)
+  insert into appora_private.credit_grants(id,user_id,grant_type,source,granted_amount,remaining_amount,idempotency_key)
   values
-    (u1,'subscription','test-gen',100,0,'test-gen-grant'),
-    (u1,'subscription','test-edit',100,0,'test-edit-grant');
-  insert into appora_private.ai_credit_reservations(request_id,user_id,operation_type,reserved_credits,status)
+    (gen_grant,u1,'monthly_plan','test-gen',100,0,'test-gen-grant'),
+    (edit_grant,u1,'monthly_plan','test-edit',100,0,'test-edit-grant');
+  insert into appora_private.ai_credit_reservations(request_id,user_id,operation_type,reserved_credits,status,allocations)
   values
-    (gen_req,u1,'generate',100,'reserved'),
-    (edit_req,u1,'edit',100,'reserved');
+    (gen_req,u1,'generate',100,'reserved',jsonb_build_array(jsonb_build_object('grant_id',gen_grant::text,'amount',100))),
+    (edit_req,u1,'edit',100,'reserved',jsonb_build_array(jsonb_build_object('grant_id',edit_grant::text,'amount',100)));
   insert into public.ai_generation_jobs(id,request_id,user_id,status)
   values(gen_job,gen_req,u1,'queued');
   insert into public.ai_edit_jobs(id,request_id,user_id,app_id,status)
