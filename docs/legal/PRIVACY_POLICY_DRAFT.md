@@ -1,9 +1,9 @@
 # APPORA AI — Privacy Policy
 
-**Draft for review — not yet published**  
+**Effective date: 22 December 2026**  
 **Proposed owner/operator:** Mahender Kumar (individual)  
 **Privacy contact:** apporaai.support@gmail.com  
-**Proposed effective date:** The date this policy is published in APPORA AI.
+
 
 This Privacy Policy explains how APPORA AI ("APPORA", "we", "us") collects, uses, stores, and shares information when you use the APPORA AI app-building service and related websites, generated-app tools, downloads, and support features (the "Service").
 
