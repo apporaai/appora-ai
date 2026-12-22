@@ -17,6 +17,7 @@ declare
   edit_grant uuid := 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2';
   cleanup_req uuid;
   result jsonb;
+  pending jsonb;
   blocked boolean;
   n integer;
   balance_now bigint;
@@ -56,7 +57,12 @@ begin
 
   result := public.appora_request_account_deletion(u1);
   if result->>'status' <> 'requested' then raise exception 'request did not enter requested state: %', result; end if;
-  result := public.appora_claim_account_deletion_request((result->>'request_id')::uuid);
+  cleanup_req := (result->>'request_id')::uuid;
+  pending := public.appora_list_pending_account_deletion_requests(5);
+  if not (pending @> jsonb_build_array(jsonb_build_object('request_id',cleanup_req::text))) then
+    raise exception 'service queue did not return the pending deletion request: %', pending;
+  end if;
+  result := public.appora_claim_account_deletion_request(cleanup_req);
   if result->>'status' <> 'processing' then raise exception 'payment-bearing deletion request was not claimed: %', result; end if;
 
   -- Direct customer writes and new payment orders are blocked after request.
