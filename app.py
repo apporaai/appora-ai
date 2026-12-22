@@ -65,8 +65,8 @@ with st.expander("Credit top-up packs", expanded=True):
     st.markdown("""
     | Pack | Credits | Price |
     |---|---:|---:|
-    | ₹99 Pack | 200 | ₹99 |
-    | ₹199 Pack | 500 | ₹199 |
+    | ₹199 Pack | 400 | ₹199 |
+    | ₹299 Pack | 650 | ₹299 |
     """)
     st.caption(
         "Top-up validity: with an active Monthly or Yearly subscription, "
@@ -78,18 +78,18 @@ with st.expander("Monthly subscriptions", expanded=False):
     st.markdown("""
     | Plan | Price/month | Credits |
     |---|---:|---:|---:|
-    | Basic | ₹249 | 800 |
-    | Pro | ₹499 | 1,700 |
-    | Business | ₹999 | 3,500 |
+    | Basic | ₹499 | 1,000 |
+    | Pro | ₹999 | 2,200 |
+    | Business | ₹1,999 | 5,000 |
     """)
 
 with st.expander("Yearly subscriptions", expanded=False):
     st.markdown("""
     | Plan | Price/year | Credits |
     |---|---:|---:|---:|
-    | Basic | ₹999 | 3,000 |
-    | Pro | ₹1,999 | 6,500 |
-    | Business | ₹4,999 | 16,000 |
+    | Basic | ₹999 | 2,000 |
+    | Pro | ₹1,999 | 4,500 |
+    | Business | ₹4,999 | 12,500 |
     """)
 
 st.info(
@@ -388,8 +388,8 @@ def render_insufficient_credits(error):
         "Yeh estimate hai; final charge verified AI token usage ke hisaab se hi hoga."
     )
     packages = [
-        ("₹99 Top-up", 200, "₹99"),
-        ("₹199 Top-up", 500, "₹199"),
+        ("₹199 Top-up", 400, "₹199"),
+        ("₹299 Top-up", 650, "₹299"),
         ("Basic Monthly", 800, "₹249/month"),
         ("Pro Monthly", 1700, "₹499/month"),
         ("Basic Yearly", 3000, "₹999/year"),
@@ -827,7 +827,8 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
         "topup_29": "Legacy ₹29 top-up — 50 credits",
         "topup_49": "Legacy ₹49 top-up — 100 credits",
         "topup_99": "₹99 top-up — 200 credits",
-        "topup_199": "₹199 top-up — 500 credits",
+        "topup_199": "₹199 top-up — 400 credits",
+        "topup_299": "₹299 top-up — 650 credits",
         "topup_starter": "Legacy Starter top-up — 50 credits",
         "topup_smart": "Smart top-up — 100 credits",
         "monthly_basic": "Monthly Basic — 800 credits",
