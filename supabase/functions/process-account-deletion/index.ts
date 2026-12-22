@@ -53,14 +53,45 @@ Deno.serve(async (req: Request) => {
     const supplied = req.headers.get("x-appora-deletion-worker-secret") || "";
     if (!expected || !safeEqual(expected, supplied)) return json({ error: "Not authorized" }, 401);
 
-    const body = await req.json().catch(() => null);
+    const body = await req.json().catch(() => ({}));
     const requestId = body?.request_id;
-    if (typeof requestId !== "string" || !UUID.test(requestId)) return json({ error: "Valid request_id required" }, 400);
+    if (requestId !== undefined && (typeof requestId !== "string" || !UUID.test(requestId))) {
+      return json({ error: "Valid request_id required when processing a single request" }, 400);
+    }
 
     const url = Deno.env.get("SUPABASE_URL") || "";
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     if (!url || !service) return json({ error: "Worker configuration unavailable" }, 503);
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    // Empty-body invocation is the scheduled queue mode. It discovers a small,
+    // bounded batch and calls the same endpoint once per request. Every child call
+    // is independently authenticated and the DB claim RPC prevents double work.
+    if (requestId === undefined) {
+      const { data: pending, error: pendingError } = await admin.rpc(
+        "appora_list_pending_account_deletion_requests",
+        { p_limit: 5 },
+      );
+      if (pendingError || !Array.isArray(pending)) {
+        return json({ error: "Unable to list pending deletion requests" }, 503);
+      }
+      const results = [];
+      for (const item of pending) {
+        const id = item?.request_id;
+        if (typeof id !== "string" || !UUID.test(id)) continue;
+        const response = await fetch(`${url.replace(/\\/+$/, "")}/functions/v1/process-account-deletion`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-appora-deletion-worker-secret": expected,
+          },
+          body: JSON.stringify({ request_id: id }),
+        });
+        const result = await response.json().catch(() => ({ error: "Invalid worker response" }));
+        results.push({ status: response.status, result });
+      }
+      return json({ ok: true, processed: results.length, results });
+    }
     const { error: tombstoneCleanupError } = await admin.rpc("appora_cleanup_expired_account_deletion_tombstones");
     if (tombstoneCleanupError) {
       // This maintenance step is non-blocking; active tombstones remain in force.
