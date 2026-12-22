@@ -62,6 +62,14 @@ begin
   if not (pending @> jsonb_build_array(jsonb_build_object('request_id',cleanup_req::text))) then
     raise exception 'service queue did not return the pending deletion request: %', pending;
   end if;
+  perform set_config('request.jwt.claims','{"role":"authenticated"}',true);
+  begin
+    perform public.appora_list_pending_account_deletion_requests(5);
+    raise exception 'expected customer role to be blocked from queue discovery';
+  exception when others then
+    if sqlerrm <> 'not_authorized' then raise; end if;
+  end;
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
   result := public.appora_claim_account_deletion_request(cleanup_req);
   if result->>'status' <> 'processing' then raise exception 'payment-bearing deletion request was not claimed: %', result; end if;
 
