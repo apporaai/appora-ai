@@ -38,6 +38,23 @@ async function fulfill(service: ReturnType<typeof createClient>, order: any) {
   return data;
 }
 
+function razorpayConfig() {
+  const mode = (Deno.env.get("RAZORPAY_MODE") ?? "test").toLowerCase();
+  if (mode === "test") {
+    const keyId = Deno.env.get("RAZORPAY_KEY_ID") ?? "";
+    const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET") ?? "";
+    if (!keyId.startsWith("rzp_test_") || !keySecret) throw new Error("Test Mode Razorpay credentials are not configured");
+    return { mode, keyId, keySecret };
+  }
+  if (mode === "live") {
+    const keyId = Deno.env.get("RAZORPAY_LIVE_KEY_ID") ?? "";
+    const keySecret = Deno.env.get("RAZORPAY_LIVE_KEY_SECRET") ?? "";
+    if (!keyId.startsWith("rzp_live_") || !keySecret) throw new Error("Live Mode Razorpay credentials are not configured");
+    return { mode, keyId, keySecret };
+  }
+  throw new Error("RAZORPAY_MODE must be test or live");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -71,9 +88,13 @@ Deno.serve(async (req) => {
     }
     if (order.status !== "created") return json({ error: "Order is not in a verifiable state" }, 409);
 
-    const keyId = Deno.env.get("RAZORPAY_KEY_ID");
-    const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
-    if (!keyId || !keySecret || !keyId.startsWith("rzp_test_")) return json({ error: "Staging Test Mode credentials are not configured; live Razorpay keys are blocked" }, 500);
+    let razorpay;
+    try { razorpay = razorpayConfig(); }
+    catch (configError) {
+      console.error("Razorpay configuration error", configError instanceof Error ? configError.message : "unknown");
+      return json({ error: "Razorpay credentials are not configured for the selected payment mode" }, 503);
+    }
+    const { keyId, keySecret } = razorpay;
 
     const expected = await hmac(keySecret, `${order.razorpay_order_id}|${paymentId}`);
     if (!safeEqual(expected.toLowerCase(), signature.toLowerCase())) return json({ error: "Payment signature verification failed" }, 400);
