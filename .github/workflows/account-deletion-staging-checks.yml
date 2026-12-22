@@ -24,8 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: account-deletion-staging-checks-${{ github.ref }}
-  cancel-in-progress: true
+  group: account-deletion-staging-checks-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   edge-function-types:
@@ -135,4 +135,4 @@ jobs:
         run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/account_deletion_sql_assertions.sql
       - name: Stop disposable local Supabase stack
         if: always() && steps.setup-cli.outcome == 'success'
-        run: supabase stop --no-backup
+        run: timeout 120s supabase stop --no-backup || true
