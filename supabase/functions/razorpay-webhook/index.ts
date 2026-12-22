@@ -30,9 +30,13 @@ async function verifySignature(rawBody: ArrayBuffer, secret: string, signature: 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
-    const secret = Deno.env.get("RAZORPAY_WEBHOOK_SECRET");
+    const mode = (Deno.env.get("RAZORPAY_MODE") ?? "test").toLowerCase();
+    if (mode !== "test" && mode !== "live") return json({ error: "Razorpay mode is not configured correctly" }, 503);
+    const secret = mode === "live"
+      ? Deno.env.get("RAZORPAY_LIVE_WEBHOOK_SECRET")
+      : (Deno.env.get("RAZORPAY_TEST_WEBHOOK_SECRET") ?? Deno.env.get("RAZORPAY_WEBHOOK_SECRET"));
     if (!secret) {
-      console.error("RAZORPAY_WEBHOOK_SECRET is not configured");
+      console.error("Mode-specific Razorpay webhook secret is not configured");
       return json({ error: "Webhook is not configured" }, 503);
     }
     const signature = req.headers.get("x-razorpay-signature") ?? "";
