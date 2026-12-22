@@ -86,6 +86,7 @@ jobs:
 
           paths = [
               Path("supabase/migrations/20261222100000_staging_account_deletion_write_guard.sql"),
+              Path("scripts/setup_staging_account_deletion_cron.sql"),
               Path("tests/account_deletion_sql_setup.sql"),
               Path("tests/account_deletion_sql_assertions.sql"),
           ]
