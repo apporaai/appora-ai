@@ -859,3 +859,42 @@ as $$
     )
   );
 $$;
+
+
+-- Serialize Storage object creation/renaming against the deletion request lock.
+-- RLS blocks ordinary pending requests; this trigger closes the race where an
+-- upload passes RLS just before the request is committed.
+create or replace function appora_private.guard_customer_app_storage_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_owner_folder text;
+  v_user_id uuid;
+begin
+  if new.bucket_id <> 'customer-apps' then return new; end if;
+
+  v_owner_folder := (storage.foldername(new.name))[1];
+  if v_owner_folder is null
+     or v_owner_folder !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
+    return new;
+  end if;
+
+  v_user_id := v_owner_folder::uuid;
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
+  if appora_private.is_account_deletion_pending(v_user_id) then
+    raise exception using errcode = '55000', message = 'account_deletion_in_progress';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function appora_private.guard_customer_app_storage_write() from public, anon, authenticated;
+grant execute on function appora_private.guard_customer_app_storage_write() to service_role;
+
+drop trigger if exists guard_customer_app_storage_write on storage.objects;
+create trigger guard_customer_app_storage_write
+before insert or update on storage.objects
+for each row execute function appora_private.guard_customer_app_storage_write();
