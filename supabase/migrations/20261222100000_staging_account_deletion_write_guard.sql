@@ -325,7 +325,7 @@ begin
     if not found then return jsonb_build_object('ok',false,'reason','request_not_found'); end if;
     return jsonb_build_object('ok',false,'reason','already_processing','status',v.status);
   end if;
-  return jsonb_build_object('ok',true,'user_id',v.user_id,'status',v.status,'request_id',v.request_id);
+  return jsonb_build_object('ok',true,'user_id',v.user_id,'status',v.status,'request_id',v.request_id,'worker_token',v.worker_token);
 end;
 $$;
 
