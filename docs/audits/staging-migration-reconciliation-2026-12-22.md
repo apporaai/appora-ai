@@ -363,3 +363,11 @@ These observations are current function-definition/catalog checks, not runtime w
 ### Account deletion decision still required
 
 Payment retention/anonymization is a policy and accounting decision, not a code-only cleanup. Before permitting deletion for payment-bearing accounts, APPORA needs an India-qualified accountant/legal review to determine required retention period and minimum retained fields, whether direct user linkage and receipt may be anonymized, how Razorpay reconciliation evidence must remain verifiable, and how subscriptions/entitlements referencing the retained order are handled. Until that is approved and implemented with tests, keep the conservative blocker; do not relax it or change `payment_orders.user_id` / `receipt` constraints as part of this audit.
+
+
+## SQL-level review findings — AI reservation release and stale recovery (read-only, 2026-12-22)
+
+- The applied `safe_release_when_ai_reservation_missing` migration makes a release attempt safe when a reserve request never reached the database: it returns `not_found` with zero restored credits. For an existing reservation it locks the row, returns idempotently if already released, and refuses to release a settled reservation.
+- The later refund-ledger correction uses the allowed `refund` entry type and a request-scoped idempotency key. Live restoration walks the original grant allocations in reverse order, restores only eligible unexpired grants (including subscription/yearly/bonus grants within the seven-day grace), caps restoration at the original granted amount, and updates balance plus ledger in the same routine.
+- The live stale-reservation recovery routine only considers reservations older than ten minutes that remain reserved and have no saved app; importantly, it also excludes request IDs attached to queued/running Generate or Edit jobs. The recovered early migration did not contain these later active-job exclusions; current live definition does. Do not replay the early snapshot.
+- Live release/restore/recovery functions are postgres-owned SECURITY DEFINER with empty search_path and independently require service_role JWT role. This review inspected definitions only; no reservation, grant, ledger or customer rows were read or changed, and no recovery was invoked.
