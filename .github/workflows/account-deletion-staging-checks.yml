@@ -84,9 +84,17 @@ jobs:
           from pathlib import Path
           from pglast import parse_sql
 
-          migration = Path("supabase/migrations/20261222100000_staging_account_deletion_write_guard.sql")
-          parse_sql(migration.read_text(encoding="utf-8"))
-          print(f"PASS: parsed SQL statements in {migration}")
+          paths = [
+              Path("supabase/migrations/20261222100000_staging_account_deletion_write_guard.sql"),
+              Path("tests/account_deletion_sql_setup.sql"),
+              Path("tests/account_deletion_sql_assertions.sql"),
+          ]
+          for path in paths:
+              sql = path.read_text(encoding="utf-8")
+              if path.name == "account_deletion_sql_assertions.sql":
+                  sql = sql.split("\\n", 1)[1]  # remove the psql \\set directive
+              parse_sql(sql)
+              print(f"PASS: parsed SQL statements in {path}")
           PY
 
   account-deletion-postgres:
