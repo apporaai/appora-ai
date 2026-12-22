@@ -1,2 +1,7 @@
 # Local Supabase CLI project identifier. This is not a remote project ref.
 project_id = "appora-ai"
+
+# Internal deletion processor is protected by its dedicated high-entropy worker
+# secret header; it does not accept customer JWTs or browser-originated calls.
+[functions.process-account-deletion]
+verify_jwt = false
