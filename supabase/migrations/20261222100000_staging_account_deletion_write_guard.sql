@@ -294,7 +294,7 @@ returns jsonb
 language sql
 security definer
 set search_path = ''
-as $ select appora_private.update_account_deletion_request($1,$2,$3,$4); $;
+as $$ select appora_private.update_account_deletion_request($1,$2,$3,$4); $$;
 
 revoke all on function appora_private.get_account_deletion_request(uuid) from public, anon, authenticated;
 revoke all on function public.appora_get_account_deletion_request(uuid) from public, anon, authenticated;
@@ -365,7 +365,7 @@ returns boolean
 language sql
 security definer
 set search_path = ''
-as $ select appora_private.touch_account_deletion_request($1,$2); $;
+as $$ select appora_private.touch_account_deletion_request($1,$2); $$;
 
 revoke all on function appora_private.touch_account_deletion_request(uuid,uuid) from public, anon, authenticated;
 revoke all on function public.appora_touch_account_deletion_request(uuid,uuid) from public, anon, authenticated;
