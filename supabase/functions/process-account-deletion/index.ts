@@ -100,7 +100,7 @@ Deno.serve(async (req: Request) => {
       }
       return json({ ok: true, processed: results.length, results });
     }
-    const { data: claim, error: claimError } = await admin.rpc("appora_claim_account_deletion_request", { p_request_id: requestId, p_worker_token: workerToken });
+    const { data: claim, error: claimError } = await admin.rpc("appora_claim_account_deletion_request", { p_request_id: requestId });
     if (claimError) return json({ error: "Unable to claim deletion request" }, 503);
     if (!claim?.ok) return json({ error: claim?.reason === "already_processing" ? "Deletion is already being processed" : "Deletion request not found" }, claim?.reason === "already_processing" ? 409 : 404);
     const userId = String(claim.user_id || "");
@@ -109,7 +109,7 @@ Deno.serve(async (req: Request) => {
     if (!UUID.test(userId)) return json({ error: "Invalid deletion request state" }, 500);
 
     const heartbeat = async () => {
-      const { data, error } = await admin.rpc("appora_touch_account_deletion_request", { p_request_id: requestId });
+      const { data, error } = await admin.rpc("appora_touch_account_deletion_request", { p_request_id: requestId, p_worker_token: workerToken });
       if (error || data !== true) throw new Error("deletion_lease_lost");
     };
 
