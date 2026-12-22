@@ -221,3 +221,9 @@ Expired tombstones now have a service-role-only cleanup RPC. The deletion proces
 it opportunistically at the start of each run; failure to clean expired rows is logged but
 does not stop an otherwise valid deletion. A daily scheduled invocation remains optional
 future maintenance, not a prerequisite for blocking active tombstones.
+
+
+The request Edge Function now requires a verified Supabase JWT whose auth_time is within
+the previous 10 minutes. A refreshed long-lived session alone is not sufficient for this
+irreversible action; the future customer UI must prompt the user to sign in again when
+the endpoint returns reauthentication_required.
