@@ -220,3 +220,26 @@ This review identifies one missing same-purpose repository source file (`add_ai_
 ### Correction to the AI edit-limit source-file note
 
 The prior subsection incorrectly described `add_ai_edit_provider_cooldown` as missing from the repository. A direct path check confirms that the matching repository file exists: `20261217163000_add_ai_edit_provider_cooldown.sql`. Its SQL matches the recovered remote migration `20261217033910 add_ai_edit_provider_cooldown` in behavior and implementation (the repository filename uses a later local timestamp). The live provider-cooldown column/functions are therefore represented by an existing repository migration; this is not a missing source-file item. The earlier "missing same-purpose repository source file" conclusion in the AI-job tranche should be disregarded.
+
+
+## SQL-level review findings — durable AI Edit and APK recovery tranche (2026-12-22)
+
+### Durable AI Edit job source recovery
+
+Five applied Staging migrations in this area have no same-name repository SQL file: `durable_ai_edit_jobs`, `ai_edit_job_failure_and_success_limits`, `exclude_usage_metadata_failure_from_customer_counter`, `protect_active_ai_edit_job_reservations`, and `apk_build_single_active_job_and_recovery`. Their original SQL remains preserved in the historical JSON archive.
+
+Live Staging catalog inspection confirms:
+- `public.ai_edit_jobs` exists with durable request/job IDs, user/app ownership, status, runner ID, saved app ID, error code, attempts, usage metadata, and timestamps.
+- Private AI Edit create/claim/complete/fail implementations exist and are postgres-owned SECURITY DEFINER functions with empty search_path. Service-role public wrappers are present; the private implementations are not directly executable by service_role.
+- `create_ai_edit_job` includes the later cross-operation serialization lock and checks both active Edit and Generate jobs before reserving credits.
+- `complete_ai_edit_job` saves the edited app, resets the per-app failure counter on success, and marks the durable job succeeded.
+- `fail_ai_edit_job` releases a still-reserved credit reservation, applies the provider cooldown for `provider_temporary_failure`, and does not increment the customer failure counter for workflow/worker/runner/usage-metadata technical error codes.
+- Stale reservation recovery excludes both active Generate and active Edit jobs, preventing recovery from releasing credits for a still-running Edit.
+
+### APK single-active-job and recovery
+
+The recovered `apk_build_single_active_job_and_recovery` migration defines `create_customer_apk_build_job` with a per-user/app advisory transaction lock, an active queued/building job check, a fixed 100-credit charge, and a single transaction that inserts the job and debits credits (deleting the job if debit fails). The live Staging function definition matches this logic and is postgres-owned SECURITY DEFINER with empty search_path; EXECUTE is available to service_role, not anon/authenticated.
+
+### Reconciliation conclusion
+
+These five historical migrations are not absent from Staging; they are missing as standalone SQL files in the current repository migration directory. The archive preserves their exact applied SQL, and the live object definitions show the expected evolved behavior. A future source-recovery PR should place them in a non-executable audit/archive area or reconstruct a reviewed migration-history representation—not replay them as new migrations. No files were restored into `supabase/migrations`, and no schema, deployment, or Production action occurred.
