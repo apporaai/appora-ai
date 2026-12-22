@@ -70,6 +70,11 @@ This document is a design specification, not an active deletion mechanism. Do no
 - Added authenticated Edge Function `request-account-deletion`. It verifies the bearer session and derives the user ID from Supabase Auth; the browser cannot select another account. It returns HTTP 202 and explicitly says cleanup has not completed.
 - Added deletion-state checks to the Staging APK claim and completion Edge Functions. APK completion re-checks after Storage upload and removes the just-uploaded artifact if deletion began during the upload.
 
+
+- Added a preflight and post-HTML-upload deletion-state check to `stage-customer-app-for-apk`. If deletion begins while the HTML object is being staged, the function attempts to remove that user's staged object and does not dispatch a new build run. This change is on the feature branch only and has not been runtime-tested.
+- A fresh read-only Staging schema inspection confirmed all tables targeted by the current write-guard migration exist and expose a `user_id` column. The Auth-user FK inventory confirms `public.payment_orders.user_id` is the only APPORA-owned FK to `auth.users` with `ON DELETE RESTRICT`; its `user_id` and `receipt` columns are currently NOT NULL. The payment-order table also has restrictive references from billing subscriptions and app entitlements. Therefore, a retention/anonymization schema decision is a hard prerequisite to deleting accounts with payment history; no payment schema or records have been changed.
+- The Staging APK workflow has a failure handler, while AI Generate and AI Edit workers also have completion/failure callbacks. Deletion orchestration must not simply cancel runs: it must first account for any active run, then ensure failure callbacks/refund behavior cannot conflict with deletion guards. Existing workflows currently declare only `actions: read`; cancellation must use the trusted server-side GitHub token and be checked for sufficient permission before relying on it.
+
 ## Remaining implementation and safety work
 
 - The migration and Edge Functions above exist only on `feature/account-deletion-staging`; they have not been deployed or run against the Staging Supabase project.
