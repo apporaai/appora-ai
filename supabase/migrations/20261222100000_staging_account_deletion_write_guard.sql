@@ -20,7 +20,7 @@ grant select, insert, update, delete on appora_private.account_deletion_requests
 
 create or replace function appora_private.is_account_deletion_pending(p_user_id uuid)
 returns boolean
-language sql stable security definer set search_path = ''
+language sql volatile security definer set search_path = ''
 as $$
   select exists (
     select 1 from appora_private.account_deletion_requests r
