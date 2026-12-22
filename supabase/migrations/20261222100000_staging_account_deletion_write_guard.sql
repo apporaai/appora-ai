@@ -809,3 +809,30 @@ begin
     'refunded',(v_job.credits_charged>0),'refund',coalesce(v_refund,'{}'::jsonb));
 end;
 $function$;
+
+
+-- Payment-order INSERTs are new customer actions and must stop during deletion.
+-- UPDATEs remain allowed so captured payments/webhooks can reconcile existing orders.
+create or replace function appora_private.guard_account_deletion_payment_order_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.user_id is null then return new; end if;
+  perform pg_advisory_xact_lock(hashtextextended(new.user_id::text, 0));
+  if appora_private.is_account_deletion_pending(new.user_id) then
+    raise exception using errcode = '55000', message = 'account_deletion_in_progress';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function appora_private.guard_account_deletion_payment_order_insert() from public, anon, authenticated;
+grant execute on function appora_private.guard_account_deletion_payment_order_insert() to service_role;
+
+drop trigger if exists guard_account_deletion_payment_order_insert on public.payment_orders;
+create trigger guard_account_deletion_payment_order_insert
+before insert on public.payment_orders
+for each row execute function appora_private.guard_account_deletion_payment_order_insert();
