@@ -188,3 +188,30 @@ The non-empty search_path on the three AI edit-limit helpers was checked against
 - A live AFTER INSERT trigger on `appora_private.credit_ledger` invokes `emit_credit_ledger_notification`.
 - Both notification trigger functions are SECURITY DEFINER, postgres-owned, use an empty search_path, and have no direct anon/authenticated/service_role EXECUTE grant (trigger-only use).
 - The current catalog does not expose a standalone `mark_app_notification_read` RPC by that exact name. Instead, the table grants authenticated users SELECT on notification fields and UPDATE on `read_at` only, with RLS restricting rows to the authenticated user's own user_id. This aligns with the direct mark-as-read path previously verified in the Staging UI.
+
+
+## SQL-level review findings — AI jobs and customer notifications tranche (2026-12-22)
+
+### Per-app AI edit failure protection
+
+- The remote applied migration `per_app_ai_edit_failure_limit` and repository migration `20261217160000_per_app_ai_edit_failure_limit.sql` implement the same core per-app 3-failure / 30-minute block logic. Differences observed in this pair are formatting/statement layout, not a discovered behavior change in the core failure counter.
+- The live Staging table has an additional `provider_cooldown_until` column and the live functions include a separate 1-minute provider cooldown. This is introduced by a separate applied remote migration `add_ai_edit_provider_cooldown` (version `20261217033910`), for which no same-purpose repository migration file was found in the migration directory. The live helper and public service-role wrapper exist. This is a missing historical source-file item, not a reason to replay the column/function SQL.
+
+### Durable AI generation jobs
+
+- The remote base migration `durable_ai_generation_jobs` is followed by distinct remote migrations `harden_ai_generation_job_claims`, `ai_generation_jobs_service_role_policy`, `protect_active_ai_edit_job_reservations`, and `serialize_customer_ai_generate_and_edit`.
+- The repository's differently named `20261217170000_serialize_customer_ai_operations.sql` corresponds to the remote `serialize_customer_ai_generate_and_edit` migration by function content and behavior: both serialize per-user Generate/Edit job creation with the same advisory transaction lock, check for an active job of the opposite type, and validate app ownership before Edit reservation.
+- Live Staging `create_ai_generation_job` and `create_ai_edit_job` contain this later serialization behavior. Their private implementations are postgres-only; service-role public wrappers provide the intended entry points.
+- The live generation completion function also includes the later hardened usage-accounting logic: it records token usage in `ai_usage_events` with a unique request_id conflict guard. The original repository base migration alone does not represent this later live behavior. The recovered remote `harden_ai_generation_job_claims` record contains the matching usage-event column/index and completion-function update.
+- The job tables and live catalog have the expected request/job identity, user ownership, status, runner ID, usage metadata, and active-job indexes. RLS is enabled; the generation table has a service-role-only policy. The job creation/completion/failure routines inspected are SECURITY DEFINER and postgres-owned; private implementations are not directly executable by service_role, while public wrappers are service_role executable.
+
+### Customer notification migration evolution
+
+- The remote `customer_in_app_notifications` migration and repository file both create the same notification table, owner-filtered SELECT policy, job-status/credit-ledger triggers, and initial mark-as-read RPC.
+- The remote follow-up `harden_notification_read_state` explicitly drops `public.mark_app_notification_read(uuid)`, removes the broad read-state update policy if present, and grants only column-level UPDATE on `read_at` with an owner-filtered UPDATE policy. A further remote grant migration repeats the column grant.
+- Live Staging matches that later hardened design: no mark-as-read RPC remains; authenticated users can update only `read_at` on their own rows. Job and credit-ledger notification triggers are present. Therefore, the absence of the RPC in the live catalog is intentional later migration behavior, not a missing deployment.
+- The repository's customer notification migration is an earlier historical snapshot and must not be treated as the final live state by itself.
+
+### Status of this tranche
+
+This review identifies one missing same-purpose repository source file (`add_ai_edit_provider_cooldown`), one differently named repository file that maps to the remote serialization migration, and multiple later applied changes that explain why the live definitions differ from base migration files. These findings improve the historical mapping but do not constitute a migration-repair approval. No SQL writes, migrations, deployment, merge, or Production action were performed.
