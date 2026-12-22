@@ -19,7 +19,12 @@ Deno.serve(async (req: Request) => {
     const db = createClient(url, key, { auth: { persistSession: false } });
     const { data: job, error } = await db.from("apk_build_jobs").select("id,status,github_run_id").eq("id", id).maybeSingle();
     if (error) return json({ error: "Unable to validate build job" }, 500);
-    if (!job || job.status !== "building" || job.github_run_id !== Number(runId)) return json({ status: "unchanged", job_id: id });
+    if (!job ||
+        !["queued", "building"].includes(job.status) ||
+        (job.status === "building" && job.github_run_id !== Number(runId)) ||
+        (job.status === "queued" && job.github_run_id !== null)) {
+      return json({ status: "unchanged", job_id: id });
+    }
     const { data: result, error: refundError } = await db.rpc("fail_customer_apk_build_job", { p_job_id: id, p_error_code: "github_workflow_failed" });
     if (refundError) return json({ error: "Unable to fail job and refund Credits" }, 500);
     return json({ status: result?.status ?? "failed", job_id: id, refunded: result?.refunded ?? false });
