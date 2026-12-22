@@ -92,7 +92,7 @@ jobs:
           for path in paths:
               sql = path.read_text(encoding="utf-8")
               if path.name == "account_deletion_sql_assertions.sql":
-                  sql = sql.split("\\n", 1)[1]  # remove the psql \\set directive
+                  sql = sql.split("\n", 1)[1]  # remove the psql \\set directive
               parse_sql(sql)
               print(f"PASS: parsed SQL statements in {path}")
           PY
