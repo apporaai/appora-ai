@@ -961,3 +961,93 @@ begin
   return jsonb_build_object('ok',true,'expires_at',v_expiry);
 end;
 $$;
+
+
+-- Use JSON row inspection in this generic trigger. A trigger record has a
+-- table-specific shape, so referencing OLD.status in a boolean expression for
+-- another table can raise "record OLD has no field status" before short-circuiting.
+create or replace function appora_private.guard_account_deletion_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_new jsonb := to_jsonb(new);
+  v_old jsonb;
+  v_user_id uuid;
+  v_worker_refund boolean;
+begin
+  v_user_id := nullif(v_new->>'user_id','')::uuid;
+  if v_user_id is null then return new; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
+  if not appora_private.is_account_deletion_pending(v_user_id) then
+    return new;
+  end if;
+
+  v_worker_refund :=
+    coalesce(auth.jwt()->>'role','') = 'service_role'
+    and coalesce(current_setting('appora.account_deletion_worker_refund', true),'') = 'on';
+
+  if v_worker_refund and tg_op = 'UPDATE' then
+    v_old := to_jsonb(old);
+
+    if tg_table_schema = 'public' and tg_table_name in ('ai_generation_jobs','ai_edit_jobs') then
+      if v_old->>'status' in ('queued','running')
+         and v_new->>'status' = 'failed'
+         and (v_new - 'status' - 'github_run_id' - 'error_code' - 'updated_at')
+             = (v_old - 'status' - 'github_run_id' - 'error_code' - 'updated_at') then
+        return new;
+      end if;
+    elsif tg_table_schema = 'public' and tg_table_name = 'apk_build_jobs' then
+      if v_old->>'status' in ('queued','building')
+         and v_new->>'status' = 'failed'
+         and v_new->>'credits_refunded' = ((v_new->>'credits_charged')::bigint > 0)::text
+         and (v_new - 'status' - 'error_code' - 'credits_refunded' - 'updated_at')
+             = (v_old - 'status' - 'error_code' - 'credits_refunded' - 'updated_at') then
+        return new;
+      end if;
+    elsif tg_table_schema = 'appora_private' and tg_table_name = 'ai_credit_reservations' then
+      if v_old->>'status' = 'reserved'
+         and v_new->>'status' = 'released'
+         and (v_new - 'status' - 'updated_at') = (v_old - 'status' - 'updated_at') then
+        return new;
+      end if;
+    elsif tg_table_schema = 'appora_private' and tg_table_name = 'credit_accounts' then
+      if (v_new->>'balance')::bigint > (v_old->>'balance')::bigint
+         and (v_new - 'balance' - 'updated_at') = (v_old - 'balance' - 'updated_at') then
+        return new;
+      end if;
+    elsif tg_table_schema = 'appora_private' and tg_table_name = 'credit_grants' then
+      if (v_new->>'remaining_amount')::bigint > (v_old->>'remaining_amount')::bigint
+         and (v_new - 'remaining_amount') = (v_old - 'remaining_amount') then
+        return new;
+      end if;
+    end if;
+  end if;
+
+  if v_worker_refund and tg_op = 'INSERT' then
+    if tg_table_schema = 'appora_private' and tg_table_name = 'credit_grants' then
+      if v_new->>'grant_type' = 'refund'
+         and v_new->>'source' = 'apk_build_failed'
+         and (v_new->>'granted_amount')::bigint > 0
+         and v_new->>'remaining_amount' = v_new->>'granted_amount' then
+        return new;
+      end if;
+    elsif tg_table_schema = 'appora_private' and tg_table_name = 'credit_ledger' then
+      if (
+        (v_new->>'entry_type' = 'refund' and v_new->>'source' in (
+          'ai_generation_failed_release','ai_edit_failed_release',
+          'ai_stale_interrupted_request_release'
+        ))
+        or (v_new->>'entry_type' = 'grant' and v_new->>'source' = 'apk_build_failed')
+      ) then
+        return new;
+      end if;
+    end if;
+  end if;
+
+  raise exception using errcode = '55000', message = 'account_deletion_in_progress';
+end;
+$$;
