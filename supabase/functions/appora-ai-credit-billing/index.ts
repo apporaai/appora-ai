@@ -27,7 +27,7 @@ Deno.serve(async(req:Request)=>{
   const admin=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:deleting,error:deletionCheckError}=await admin.rpc("appora_is_account_deletion_pending",{p_user_id:userData.user.id});
   if(deletionCheckError)return json({error:"Unable to verify account status."},503);
-  if(deleting===true)return json({error:"Account deletion is in progress."},409);
+  if(deleting===true && !["release","recover_stale_reservations"].includes(body.action))return json({error:"Account deletion is in progress."},409);
   if(body.action==="recover_stale_reservations"){
    const {data,error}=await admin.rpc("appora_recover_stale_ai_credit_reservations",{p_user_id:userData.user.id});
    if(error)throw error;
