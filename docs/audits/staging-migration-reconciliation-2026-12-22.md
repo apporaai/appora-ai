@@ -334,3 +334,18 @@ A read-only catalog check found no installed `pg_cron` or `pg_net` extension and
 ### Decision and boundary
 
 The source difference is documented; live Staging's later hardened read-state behavior is the runtime authority. Do not restore the historical `mark_app_notification_read` RPC or replay the notification migration over the live schema. No notification rows were read or changed, no customer data was modified, and no Staging/Production schema writes, deployment, merge, or payment action occurred.
+
+
+## SQL-level review findings — durable AI job and edit-failure controls (read-only, 2026-12-22)
+
+### Live Staging function behavior rechecked
+
+- AI Generate and AI Edit job creation routines acquire the same per-user advisory transaction lock, return an existing job for an idempotent request, reject a second active operation of either type, and reserve Credits before inserting the durable job. AI Edit additionally locks and verifies that the target app belongs to the supplied user before reserving/inserting.
+- Job completion routines lock the job row, require the matching runner ID, return the saved app for duplicate success callbacks, save the app and settle the matching reservation transactionally, and mark the durable job succeeded. Generate completion writes one usage event per request ID using an idempotent conflict guard.
+- Failure routines lock the job and reservation, release only still-reserved Credits, reject failure of an already-settled reservation, and return duplicate-safe results for already-failed/succeeded jobs. AI Edit technical workflow/worker/runner/usage-metadata failures are excluded from the customer failure counter; provider temporary failure applies a separate short provider cooldown.
+- Live per-app AI Edit control checks app ownership, serializes the failure-limit row, blocks after three counted failures for 30 minutes, and reports provider cooldown separately. Successful Edit resets the per-app failure counter and cooldown.
+- The inspected private implementations are postgres-owned SECURITY DEFINER with empty search_path, except the three edit-limit helpers using `pg_catalog, appora_private, public`. Earlier live schema privilege checks confirmed anon/authenticated/service_role cannot CREATE in either application schema; helpers qualify their table references. Public generation wrappers use empty search_path and delegate to private implementations that independently require the service_role JWT claim.
+
+### Review boundary
+
+These observations are current function-definition/catalog checks, not runtime worker impersonation tests or a fresh end-to-end Generate/Edit transaction test. Previously passed customer Generate/Edit tests are not being repeated. The current review did not read customer job rows, usage rows, or credit balances and did not modify any records. No migration write/repair, deployment, merge, or Production action occurred.
