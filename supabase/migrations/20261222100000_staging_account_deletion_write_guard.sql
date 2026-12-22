@@ -898,3 +898,38 @@ drop trigger if exists guard_customer_app_storage_write on storage.objects;
 create trigger guard_customer_app_storage_write
 before insert or update on storage.objects
 for each row execute function appora_private.guard_customer_app_storage_write();
+
+
+-- Expired tombstones contain only a user UUID and expiry. This service-only
+-- cleanup RPC is called by the deletion worker; a daily scheduler can invoke it
+-- later without changing the deletion flow.
+create or replace function appora_private.cleanup_expired_account_deletion_tombstones()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_deleted integer;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then
+    raise exception 'not_authorized';
+  end if;
+  delete from appora_private.account_deletion_tombstones
+   where expires_at <= now();
+  get diagnostics v_deleted = row_count;
+  return v_deleted;
+end;
+$$;
+
+create or replace function public.appora_cleanup_expired_account_deletion_tombstones()
+returns integer
+language sql
+security definer
+set search_path = ''
+as $$ select appora_private.cleanup_expired_account_deletion_tombstones(); $$;
+
+revoke all on function appora_private.cleanup_expired_account_deletion_tombstones() from public, anon, authenticated;
+revoke all on function public.appora_cleanup_expired_account_deletion_tombstones() from public, anon, authenticated;
+grant execute on function appora_private.cleanup_expired_account_deletion_tombstones() to service_role;
+grant execute on function public.appora_cleanup_expired_account_deletion_tombstones() to service_role;
