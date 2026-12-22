@@ -79,7 +79,7 @@ Deno.serve(async (req: Request) => {
       for (const item of pending) {
         const id = item?.request_id;
         if (typeof id !== "string" || !UUID.test(id)) continue;
-        const response = await fetch(\`\${url.replace(/\/+$/, "")}/functions/v1/process-account-deletion\`, {
+        const response = await fetch(url.replace(/\/+$/, "") + "/functions/v1/process-account-deletion", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
