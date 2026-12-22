@@ -49,3 +49,13 @@ Base branch: `staging/appora-staging`
 ## Important limitation
 
 This document is a design specification, not an active deletion mechanism. Do not publish a promise that automated deletion is available until implementation and Staging acceptance tests pass.
+
+
+## Existing Staging request paths that must be guarded
+
+- `stage-ai-generation` verifies the bearer token with Supabase Auth, derives the user ID from the verified user, creates the job through `appora_create_ai_generation_job`, and dispatches the Staging GitHub workflow.
+- `stage-ai-edit` similarly verifies the user, creates the edit job through `appora_create_ai_edit_job`, and dispatches the Staging edit workflow.
+- `stage-customer-app-for-apk` verifies the user, checks ownership of the app, stages HTML in `customer-apps`, creates the APK job, and dispatches the Staging APK workflow.
+- `appora-ai-credit-billing` verifies the bearer token and user identity, then performs credit reservation/settlement/release and app-save RPC operations.
+- Therefore, a deletion-in-progress guard must be enforced in the trusted database/RPC layer and relevant Edge Function entry points—not only by hiding buttons in Streamlit. Completion callbacks/workers must also be inspected so an already-running job cannot recreate rows or files after deletion begins.
+- No account-deletion Edge Function was present in the Staging function inventory at the time of inspection.
