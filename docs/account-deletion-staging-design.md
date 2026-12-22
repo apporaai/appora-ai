@@ -148,3 +148,32 @@ Validation status:
 - No migration has been applied; no Edge Function has been deployed.
 - GitHub reported no workflow runs for the latest commit, so there is no CI/runtime test result yet.
 - SQL syntax/privileges, Deno type-checking, Storage recursion, RLS policy behavior, and destructive tests with a disposable synthetic Staging account remain mandatory before merging or enabling the feature.
+
+
+## Trusted worker failure settlement during deletion
+
+The deletion write guard remains closed to customer writes and successful app saves. A
+narrow transaction-local exception is used only by service-role failure RPCs to:
+
+- transition a queued/running Generate or Edit job to FAILED;
+- transition a queued/building APK job to FAILED;
+- release an existing AI credit reservation; or
+- issue the existing APK build refund.
+
+The exception is gated by the service-role JWT and a transaction-local setting set inside
+the trusted failure RPC. The trigger validates the exact terminal transition and the
+credit-row direction/type; it does not permit new reservations, app writes, successful
+settlement, or arbitrary balance reductions.
+
+Additional callback corrections:
+- Generate failure callback now verifies ai-generation-staging.yml.
+- APK failure callback accepts a still-queued job when the verified runner could not claim it.
+- AI Edit failure RPC accepts a queued job with no runner ID and binds the verified run while
+  making the terminal failure transition.
+- If account deletion races with APK HTML staging, the staged object is removed and the
+  queued build is failed/refunded instead of being left active.
+- AI billing blocks new reservations/settlement during deletion but still permits the
+  authenticated user's own idempotent release and stale-reservation recovery.
+
+These changes are feature-branch code only. The migration has not been applied to Staging,
+Edge Functions have not been deployed, and no runtime test is claimed as passed.
