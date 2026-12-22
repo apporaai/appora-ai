@@ -202,3 +202,9 @@ insertion. Existing payment-order UPDATEs remain allowed for captured-payment an
 reconciliation; the deletion processor still refuses accounts with any payment-order rows.
 The legacy paid app-edit endpoint also returns a deletion-in-progress response before
 attempting to update the saved app.
+
+
+The APK status endpoint now checks deletion state before creating any new signed download
+URLs, so a pending deletion cannot mint fresh APK download links through its service-role
+client. Existing short-lived signed URLs already issued before the request cannot be
+remotely recalled, which should be included in the product's deletion disclosure.
