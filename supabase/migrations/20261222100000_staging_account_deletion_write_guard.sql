@@ -128,3 +128,32 @@ drop trigger if exists guard_account_deletion_app_data on public.appora_app_data
 create trigger guard_account_deletion_app_data
 before insert or update on public.appora_app_data
 for each row execute function appora_private.guard_account_deletion_write();
+
+
+-- Extend the write gate to remaining customer-owned mutable records.
+-- Payment orders and billing subscriptions are deliberately excluded so verified
+-- payment-provider reconciliation can finish and legal/accounting evidence is retained.
+do $$
+declare t record;
+begin
+  for t in
+    select * from (values
+      ('public','ai_usage_events'),
+      ('public','app_notifications'),
+      ('public','customer_profiles'),
+      ('public','support_messages'),
+      ('appora_private','ai_credit_reservations'),
+      ('appora_private','ai_edit_failure_limits'),
+      ('appora_private','credit_accounts'),
+      ('appora_private','credit_grants'),
+      ('appora_private','credit_ledger')
+    ) as x(schema_name, table_name)
+  loop
+    execute format('drop trigger if exists guard_account_deletion_write on %I.%I', t.schema_name, t.table_name);
+    execute format(
+      'create trigger guard_account_deletion_write before insert or update on %I.%I for each row execute function appora_private.guard_account_deletion_write()',
+      t.schema_name, t.table_name
+    );
+  end loop;
+end;
+$$;
