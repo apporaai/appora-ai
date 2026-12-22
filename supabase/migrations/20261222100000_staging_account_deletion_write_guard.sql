@@ -561,7 +561,8 @@ begin
     if tg_table_schema = 'appora_private' and tg_table_name = 'credit_ledger'
        and (
          (new.entry_type = 'refund' and new.source in (
-           'ai_generation_failed_release','ai_edit_failed_release'
+           'ai_generation_failed_release','ai_edit_failed_release',
+           'ai_stale_interrupted_request_release'
          ))
          or (new.entry_type = 'grant' and new.source = 'apk_build_failed')
        ) then
