@@ -156,3 +156,14 @@ These are live catalog/function-definition observations only. They do not verify
 ### Decision
 
 The first tranche confirms that the 15 SQL-content mismatches are not safe to resolve by copying current repository files over the recovered history or by replaying archived statements. Continue with object-by-object live schema and function ACL review, then prepare a migration-history repair plan separately. No Staging writes, migration repair, deployment, merge, or Production action was performed.
+
+
+## SQL-level security ACL review (read-only, 2026-12-22)
+
+A live catalog query checked function ownership, SECURITY DEFINER status, search_path configuration, and effective EXECUTE privileges for billing, webhook, paid-edit, credit, AI edit-limit, and durable generation-job routines.
+
+- The inspected public entry points (`fulfill_payment_order`, `get_billing_summary`, `complete_app_edit`, `process_razorpay_webhook_event`, and the three `appora_*_ai_generation_job` wrappers) are owned by `postgres`, SECURITY DEFINER, have an empty search_path, and grant EXECUTE to `service_role` only; `anon` and `authenticated` have no EXECUTE.
+- The inspected private helper functions are also owned by `postgres`, SECURITY DEFINER, and have an empty search_path except the AI edit-limit helpers, whose configured search_path is `pg_catalog, appora_private, public`. No inspected private function grants EXECUTE to anon/authenticated.
+- Three private durable-generation implementation functions (`create_ai_generation_job`, `complete_ai_generation_job`, `fail_ai_generation_job`) are not directly executable by service_role; their public service-role-only wrappers are executable by service_role. This is consistent with a wrapper-mediated privilege boundary, subject to confirming wrapper bodies call only the intended private routines.
+
+This was a catalog privilege review, not a runtime impersonation test or full SECURITY DEFINER dependency audit. The AI edit-limit helpers' non-empty search_path remains a review item: confirm no untrusted role can create objects in those schemas and inspect all unqualified references before treating the hardening review as complete. No ACL or function was changed.
