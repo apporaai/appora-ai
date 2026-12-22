@@ -100,10 +100,12 @@ Deno.serve(async (req: Request) => {
       }
       return json({ ok: true, processed: results.length, results });
     }
-    const { data: claim, error: claimError } = await admin.rpc("appora_claim_account_deletion_request", { p_request_id: requestId });
+    const { data: claim, error: claimError } = await admin.rpc("appora_claim_account_deletion_request", { p_request_id: requestId, p_worker_token: workerToken });
     if (claimError) return json({ error: "Unable to claim deletion request" }, 503);
     if (!claim?.ok) return json({ error: claim?.reason === "already_processing" ? "Deletion is already being processed" : "Deletion request not found" }, claim?.reason === "already_processing" ? 409 : 404);
     const userId = String(claim.user_id || "");
+    const workerToken = String(claim.worker_token || "");
+    if (!UUID.test(workerToken)) return json({ error: "Invalid deletion worker lease" }, 500);
     if (!UUID.test(userId)) return json({ error: "Invalid deletion request state" }, 500);
 
     const heartbeat = async () => {
@@ -119,14 +121,14 @@ Deno.serve(async (req: Request) => {
       admin.from("payment_orders").select("id", { count: "exact", head: true }).eq("user_id", userId),
     ]);
     if (checks.some(x => x.error)) {
-      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "preflight_check_failed" });
+      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "preflight_check_failed", p_worker_token: workerToken });
       return json({ error: "Unable to verify deletion prerequisites; request remains safely locked for retry" }, 503);
     }
     const activeJobs = (checks[0].count || 0) + (checks[1].count || 0) + (checks[2].count || 0);
     const paymentOrders = checks[3].count || 0;
     if (activeJobs > 0 || paymentOrders > 0) {
       const reason = activeJobs > 0 ? "active_jobs_pending" : "payment_retention_review_required";
-      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "failed", p_error_code: reason });
+      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "failed", p_error_code: reason, p_worker_token: workerToken });
       return json({
         ok: false,
         status: "blocked",
@@ -145,7 +147,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: cleanup, error: cleanupError } = await admin.rpc("appora_cleanup_account_deletion_data", { p_user_id: userId });
     if (cleanupError || cleanup?.ok !== true) {
-      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "database_cleanup_failed" });
+      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "database_cleanup_failed", p_worker_token: workerToken });
       return json({ error: "Database cleanup could not be confirmed; request remains safely locked for retry" }, 503);
     }
 
@@ -153,14 +155,14 @@ Deno.serve(async (req: Request) => {
     // Storage RLS and database write guards consult it after the Auth row is gone.
     const { data: tombstone, error: tombstoneError } = await admin.rpc("appora_mark_account_deletion_tombstone", { p_user_id: userId });
     if (tombstoneError || tombstone?.ok !== true) {
-      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "session_tombstone_failed" });
+      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "session_tombstone_failed", p_worker_token: workerToken });
       return json({ error: "Could not secure session revocation; Auth deletion was not attempted" }, 503);
     }
 
     // Auth deletion is deliberately last. Supabase documents that this operation requires service_role.
     const { error: authDeleteError } = await admin.auth.admin.deleteUser(userId);
     if (authDeleteError) {
-      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "auth_deletion_failed" });
+      await admin.rpc("appora_update_account_deletion_request", { p_request_id: requestId, p_status: "processing", p_error_code: "auth_deletion_failed", p_worker_token: workerToken });
       return json({ error: "Cloud data was cleaned, but Auth deletion could not be confirmed. Retry this request." }, 503);
     }
 
