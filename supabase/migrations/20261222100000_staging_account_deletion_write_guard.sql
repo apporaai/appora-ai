@@ -933,3 +933,31 @@ revoke all on function appora_private.cleanup_expired_account_deletion_tombstone
 revoke all on function public.appora_cleanup_expired_account_deletion_tombstones() from public, anon, authenticated;
 grant execute on function appora_private.cleanup_expired_account_deletion_tombstones() to service_role;
 grant execute on function public.appora_cleanup_expired_account_deletion_tombstones() to service_role;
+
+
+-- Read session expiry through row JSON so this remains compatible with Auth
+-- schema versions where sessions.not_after is absent; when present it is used.
+create or replace function appora_private.mark_account_deletion_tombstone(p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_expiry timestamptz;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception 'not_authorized'; end if;
+  if p_user_id is null then raise exception 'invalid_user'; end if;
+  select greatest(
+    coalesce(max(nullif(to_jsonb(s)->>'not_after','')::timestamptz),now()),
+    now()+interval '24 hours'
+  ) into v_expiry
+  from auth.sessions s where s.user_id=p_user_id;
+
+  insert into appora_private.account_deletion_tombstones(user_id,expires_at)
+  values(p_user_id,v_expiry)
+  on conflict(user_id) do update set expires_at=greatest(
+    appora_private.account_deletion_tombstones.expires_at,excluded.expires_at
+  );
+  return jsonb_build_object('ok',true,'expires_at',v_expiry);
+end;
+$$;
