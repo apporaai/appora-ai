@@ -3,6 +3,7 @@
 **Draft for review — not yet published**  
 **Operator:** Mahender Kumar (individual owner/operator)  
 **Support:** apporaai.support@gmail.com  
+**Postal address:** VPO Talwara Khurd, Ellenabad, Sirsa, Haryana, India  
 **Proposed effective date:** The date these Terms are published in APPORA AI.
 
 These Terms & Conditions ("Terms") govern your access to and use of APPORA AI ("APPORA", "we", "us"), an AI-assisted app-building service. By creating an account or using the Service, you agree to these Terms. If you do not agree, do not use the Service.
@@ -91,14 +92,15 @@ These Terms are governed by the laws of India, subject to mandatory protections 
 For questions, complaints, or support requests, contact:
 
 **APPORA AI — Mahender Kumar**  
-**Email:** apporaai.support@gmail.com
+**Designation:** Owner and Grievance Officer  
+**Email:** apporaai.support@gmail.com  
+**Postal address:** VPO Talwara Khurd, Ellenabad, Sirsa, Haryana, India
 
-We will review complaints and respond within the time required by applicable law. A postal contact address and any legally required grievance-officer details should be added before publication if applicable.
+Send consumer complaints to the email above. We will acknowledge receipt within 48 hours and endeavour to resolve the complaint within one month of receipt, in accordance with applicable law. Please include your registered email address, order/payment reference (if relevant), and a clear description of the issue. We may request reasonable information to verify the account and investigate the complaint.
 
 ---
 
-**Publication checklist (remove this section before publishing):**
-- Add and verify operator postal/contact address and any legally required grievance details.
-- Confirm plan/credit/expiry/refund disclosures exactly match the live app and checkout.
-- Review liability, consumer, e-commerce, and dispute clauses with an India-qualified lawyer.
-- Publish the final version at a stable public URL and link it before account creation/checkout, with an acceptance mechanism where required.
+**Final pre-publication checks:**
+- Confirm plan, credit, expiry, refund, and cancellation disclosures match the deployed Production app and checkout.
+- Have the Terms reviewed for applicable Indian consumer and e-commerce requirements.
+- Publish at a stable public URL and link it before account creation/checkout, with an affirmative acceptance mechanism where required.
