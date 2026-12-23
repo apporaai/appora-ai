@@ -116,9 +116,9 @@ if APPORA_ENV == "staging":
     )
 else:
     st.info(
-        "Production Razorpay checkout available hai. Production mein successful live "
-        "payment aur Credits fulfilment ka end-to-end test abhi nahi hua hai. Payment "
-        "status uncertain ho to dobara payment na karein; apporaai.support@gmail.com par sampark karein."
+        "Production Razorpay checkout available hai. Payment status uncertain ho to "
+        "dobara payment na karein; [apporaai.support@gmail.com](mailto:apporaai.support@gmail.com) "
+        "par sampark karein."
     )
 
 
