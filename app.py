@@ -2997,9 +2997,11 @@ Task:
 
         for app in st.session_state.my_apps:
             app_id = app["id"]
-            with st.container(border=True):
-                st.markdown(f"**📱 {app['app_name']}**")
-                st.caption(f"Last updated: {app.get('updated_at', '')}")
+            app_updated_at = app.get("updated_at", "")
+            with st.expander(
+                f"📱 {app['app_name']}  ·  Last updated: {app_updated_at}",
+                expanded=False,
+            ):
 
                 with st.expander("🎨 App Icon / Logo", expanded=False):
                     st.caption("Apni app ka PNG/JPG/WebP logo upload karein. Upload na karne par app ke naam aur kaam ke hisaab se automatic icon banega.")
