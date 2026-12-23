@@ -54,6 +54,11 @@ Deno.serve(async (req) => {
     if (userError || !userData.user) return json({ error: "Invalid or expired login" }, 401);
     const userId = userData.user.id;
 
+    // Staging payments remain restricted to the APPORA admin until public checkout is explicitly enabled.
+    if ((userData.user.email ?? "").toLowerCase() !== "mahenderdeshwalia@gmail.com") {
+      return json({ error: "Staging payment testing is restricted to the APPORA admin." }, 403);
+    }
+
     const body = await req.json();
     const productCode = String(body.product_code ?? "");
     if (["app_html", "app_apk", "edit_html", "edit_apk"].includes(productCode)) {
