@@ -2606,119 +2606,76 @@ else:
     if st.button("Refresh billing and app access", key="appora_refresh_billing"):
         st.rerun()
 
-    product_choices = {
-        "topup_99": "₹99 top-up — 200 Credits",
-        "topup_199": "₹199 top-up — 400 Credits",
-        "monthly_basic": "Monthly Basic — 1,000 Credits — ₹499/month",
-        "monthly_pro": "Monthly Pro — 2,200 Credits — ₹999/month",
-        "monthly_business": "Monthly Business — 5,000 Credits — ₹1,999/month",
-        "yearly_basic": "Yearly Basic — 2,000 Credits — ₹999/year",
-        "yearly_pro": "Yearly Pro — 4,500 Credits — ₹1,999/year",
-        "yearly_business": "Yearly Business — 12,500 Credits — ₹4,999/year",
-    }
-    selected_product = st.selectbox(
-        "Choose a Staging payment product",
-        options=list(product_choices),
-        format_func=lambda code: product_choices[code],
-        key="appora_billing_product_v2",
+    # Staging customer checkout remains disabled until the admin-only Live test is complete.
+    st.info(
+        "Staging customer payment checkout abhi disabled hai. Payment testing sirf "
+        "APPORA Admin ke restricted Live test section se hogi."
     )
-    selected_app_id = None
-    # App HTML/APK purchases and paid edit packs have been retired.
-
-    if st.button("Create Staging Payment Order", key="appora_create_customer_billing_order"):
-        try:
-            order = create_razorpay_test_order(
-                selected_product,
-                st.session_state.access_token,
-            )
-            st.session_state["appora_customer_billing_order"] = order
-            st.success("Staging payment order create ho gaya. Abhi payment nahi ki gayi.")
-        except Exception as billing_error:
-            st.error(f"Payment order create nahi hua: {billing_error}")
-
-    customer_pending_order = st.session_state.get("appora_customer_billing_order")
-    if customer_pending_order:
-        render_razorpay_test_checkout(
-            customer_pending_order,
-            st.session_state.access_token,
-            current_user_email,
-        )
-        if st.button("Clear pending payment order", key="appora_clear_customer_billing_order"):
-            st.session_state.pop("appora_customer_billing_order", None)
-            st.rerun()
 
     if is_admin:
         st.divider()
-        with st.expander("🧪 Razorpay Test Checkout (Admin only)", expanded=False):
+        with st.expander("💳 Razorpay Staging Live Checkout (Admin only)", expanded=False):
             st.warning(
-                "Sirf Staging Test Mode ke liye. Naye successful test payment par "
-                "selected product/credits isi Staging account ko milenge. Purane ₹9 test orders eligible nahi hain."
+                "Yeh ek authorized real-payment test hai: ₹99 charge hoga aur successful "
+                "captured payment par isi Staging admin account ko 200 Credits milenge. "
+                "Customer checkout disabled rahega. Production par iska koi asar nahi hoga."
             )
             render_verify_callback_diagnostic(st.session_state.access_token)
 
-            if st.button("Check Razorpay Test Key (read-only)", key="appora_check_razorpay_test_config"):
+            if st.button("Check Razorpay Live Configuration (read-only)", key="appora_check_razorpay_live_config"):
                 try:
                     config_status = check_razorpay_test_config(st.session_state.access_token)
-                    if config_status.get("mode") == "test" and config_status.get("test_credentials_configured"):
-                        st.success("Razorpay Test Mode credentials confirmed. No order or payment was created.")
-                    elif config_status.get("mode") == "live" or config_status.get("live_credentials_configured"):
-                        st.error("Live Razorpay configuration detected. Staging Test Mode check cannot pass.")
-                    else:
-                        st.warning("Razorpay credentials are missing, incomplete, or do not match the selected mode.")
-                except Exception as error:
-                    st.error(f"Configuration check failed: {error}")
-
-            if st.button("Create ₹199 Top-up Test Order", key="appora_create_razorpay_test_order"):
-                try:
-                    test_order = create_razorpay_test_order(
-                        "topup_199",
-                        st.session_state.access_token
+                    live_ready = (
+                        config_status.get("mode") == "live"
+                        and config_status.get("live_credentials_configured")
+                        and config_status.get("webhook_secret_configured")
                     )
-                    st.session_state["appora_pending_test_order"] = test_order
-                    st.success("Test order create ho gaya. Abhi koi payment nahi hui; aapko dobara payment karne ki zaroorat nahi hai.")
+                    if live_ready:
+                        st.success("Staging Live credentials aur webhook secret ready hain. Abhi koi order/payment create nahi hua.")
+                    else:
+                        st.error("Staging Live configuration complete nahi hai. Abhi order/payment create na karein.")
                 except Exception as error:
-                    st.error(f"Test order create nahi hua: {error}")
+                    st.error(f"Live configuration check failed: {type(error).__name__}")
 
-            pending_test_order = st.session_state.get("appora_pending_test_order")
-            if pending_test_order:
+            if st.button("Create ₹99 Live Order (200 Credits)", key="appora_create_razorpay_live_99_order"):
+                try:
+                    config_status = check_razorpay_test_config(st.session_state.access_token)
+                    live_ready = (
+                        config_status.get("mode") == "live"
+                        and config_status.get("live_credentials_configured")
+                        and config_status.get("webhook_secret_configured")
+                    )
+                    if not live_ready:
+                        st.error("Staging Live configuration ready nahi hai. Koi order create nahi kiya gaya.")
+                    else:
+                        live_order = create_razorpay_test_order(
+                            "topup_99",
+                            st.session_state.access_token
+                        )
+                        if "Live Mode" not in str(live_order.get("note", "")):
+                            st.error("Order Live Mode confirm nahi hua. Is order ka payment na karein.")
+                        else:
+                            st.session_state["appora_pending_live_99_order"] = live_order
+                            st.success("₹99 Live order create ho gaya. Payment abhi nahi hui; Pay button dabane se pehle amount aur 200 Credits dobara check karein.")
+                except Exception as error:
+                    st.error(f"₹99 Live order create nahi hua: {type(error).__name__}")
+
+            pending_live_order = st.session_state.get("appora_pending_live_99_order")
+            if pending_live_order:
                 render_razorpay_test_checkout(
-                    pending_test_order,
+                    pending_live_order,
                     st.session_state.access_token,
                     current_user_email
                 )
-                if st.button("Clear test order", key="appora_clear_razorpay_test_order"):
-                    st.session_state.pop("appora_pending_test_order", None)
+                if st.button("Clear pending ₹99 Live order", key="appora_clear_razorpay_live_99_order"):
+                    st.session_state.pop("appora_pending_live_99_order", None)
                     st.rerun()
 
-            st.markdown("**Existing captured test payment ko reconcile karein**")
-            reconcile_order_id = st.text_input(
-                "Razorpay Order ID",
-                value="",
-                placeholder="Enter a new Staging test order ID only",
-                key="appora_reconcile_order_id",
+            st.caption(
+                "Payment captured hone ke baad verify-payment server-side signature aur captured "
+                "status verify karega; webhook/fulfilment ke bina Credits manually add nahi honge."
             )
-            reconcile_payment_id = st.text_input(
-                "Razorpay Payment ID",
-                value="",
-                placeholder="Enter the matching Staging test payment ID",
-                key="appora_reconcile_payment_id",
-            )
-            if st.button("Verify existing ₹9 test payment", key="appora_reconcile_test_payment"):
-                try:
-                    result = call_customer_apk_function(
-                        "reconcile-test-payment",
-                        {
-                            "razorpay_order_id": reconcile_order_id.strip(),
-                            "razorpay_payment_id": reconcile_payment_id.strip(),
-                        },
-                    )
-                    if result.get("verified"):
-                        st.success("Razorpay Test Mode payment provider API se confirm ho gayi.")
-                        st.json(result)
-                    else:
-                        st.error(result.get("error", "Payment verify nahi hui."))
-                except Exception as error:
-                    st.error(f"Reconciliation failed: {error}")
+
 
     st.divider()
 
