@@ -79,18 +79,18 @@ with st.expander("Monthly subscriptions", expanded=False):
     st.markdown("""
     | Plan | Price/month | Credits |
     |---|---:|---:|---:|
-    | Basic | ₹249 | 800 |
-    | Pro | ₹499 | 1,700 |
-    | Business | ₹999 | 3,500 |
+    | Basic | ₹499 | 1,000 |
+    | Pro | ₹999 | 2,200 |
+    | Business | ₹1,999 | 5,000 |
     """)
 
 with st.expander("Yearly subscriptions", expanded=False):
     st.markdown("""
     | Plan | Price/year | Credits |
     |---|---:|---:|---:|
-    | Basic | ₹999 | 3,000 |
-    | Pro | ₹1,999 | 6,500 |
-    | Business | ₹4,999 | 16,000 |
+    | Basic | ₹999 | 2,000 |
+    | Pro | ₹1,999 | 4,500 |
+    | Business | ₹4,999 | 12,500 |
     """)
 
 st.info(
@@ -392,12 +392,12 @@ def render_insufficient_credits(error):
         ("₹99 Top-up", 200, "₹99"),
         ("₹199 Top-up", 400, "₹199"),
         ("₹299 Top-up", 650, "₹299"),
-        ("Basic Monthly", 800, "₹249/month"),
-        ("Pro Monthly", 1700, "₹499/month"),
-        ("Basic Yearly", 3000, "₹999/year"),
-        ("Business Monthly", 3500, "₹999/month"),
-        ("Pro Yearly", 6500, "₹1,999/year"),
-        ("Business Yearly", 16000, "₹4,999/year"),
+        ("Basic Monthly", 1000, "₹499/month"),
+        ("Pro Monthly", 2200, "₹999/month"),
+        ("Basic Yearly", 2000, "₹999/year"),
+        ("Business Monthly", 5000, "₹1,999/month"),
+        ("Pro Yearly", 4500, "₹1,999/year"),
+        ("Business Yearly", 12500, "₹4,999/year"),
     ]
     suitable = next((item for item in packages if item[1] >= error.shortfall), None)
     if suitable:
@@ -833,12 +833,12 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
         "topup_299": "₹299 top-up — 650 credits",
         "topup_starter": "Legacy Starter top-up — 50 credits",
         "topup_smart": "Smart top-up — 100 credits",
-        "monthly_basic": "Monthly Basic — 800 credits",
-        "monthly_pro": "Monthly Pro — 1,700 credits",
-        "monthly_business": "Monthly Business — 3,500 credits",
-        "yearly_basic": "Yearly Basic — 3,000 credits",
-        "yearly_pro": "Yearly Pro — 6,500 credits",
-        "yearly_business": "Yearly Business — 16,000 credits",
+        "monthly_basic": "Monthly Basic — 1,000 credits",
+        "monthly_pro": "Monthly Pro — 2,200 credits",
+        "monthly_business": "Monthly Business — 5,000 credits",
+        "yearly_basic": "Yearly Basic — 2,000 credits",
+        "yearly_pro": "Yearly Pro — 4,500 credits",
+        "yearly_business": "Yearly Business — 12,500 credits",
     }
     product_name = product_names.get(order.get("product_code"), "APPORA purchase")
     payment_mode = "live" if "Live Mode" in str(order.get("note", "")) else "test"
