@@ -818,21 +818,12 @@ def complete_paid_app_edit(app_id, app_format, html_content, access_token):
     return result
 
 
-def render_razorpay_test_checkout(order, access_token, customer_email):
-    """Render mode-aware Staging Razorpay Checkout with server-side verification."""
+def render_customer_razorpay_checkout(product_code, access_token, customer_email):
+    """Create a server-validated order and open Razorpay from one customer Pay Now action."""
     product_names = {
-        "app_html": "HTML app purchase",
-        "app_apk": "Android APK purchase",
-        "edit_html": "HTML app edit",
-        "edit_apk": "Android APK edit",
-        "topup_mini": "Legacy Mini top-up — 20 credits",
-        "topup_29": "Legacy ₹29 top-up — 50 credits",
-        "topup_49": "Legacy ₹49 top-up — 100 credits",
         "topup_99": "₹99 top-up — 200 credits",
         "topup_199": "₹199 top-up — 400 credits",
         "topup_299": "₹299 top-up — 650 credits",
-        "topup_starter": "Legacy Starter top-up — 50 credits",
-        "topup_smart": "Smart top-up — 100 credits",
         "monthly_basic": "Monthly Basic — 1,000 credits",
         "monthly_pro": "Monthly Pro — 2,200 credits",
         "monthly_business": "Monthly Business — 5,000 credits",
@@ -840,217 +831,91 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
         "yearly_pro": "Yearly Pro — 4,500 credits",
         "yearly_business": "Yearly Business — 12,500 credits",
     }
-    product_name = product_names.get(order.get("product_code"), "APPORA purchase")
-    payment_mode = "live" if "Live Mode" in str(order.get("note", "")) else "test"
-    mode_label = "Live" if payment_mode == "live" else "Test"
-    amount_rupees = int(order["amount"]) / 100
-    amount_label = f"{amount_rupees:.2f}"
-    checkout_config = {
-        "key": order["key_id"],
-        "amount": order["amount"],
-        "currency": order["currency"],
-        "order_id": order["order_id"],
-        "name": f"APPORA AI (Staging {mode_label})",
-        "description": product_name,
-        "prefill": {"email": customer_email or ""},
-        "theme": {"color": "#2563eb"},
+    product_name = product_names[product_code]
+    values = {
+        "product": product_code, "name": product_name,
+        "email": customer_email or "", "token": access_token,
+        "url": st.secrets["SUPABASE_URL"].rstrip("/"),
+        "key": st.secrets["SUPABASE_PUBLISHABLE_KEY"],
     }
-    config_json = json.dumps(checkout_config).replace("</", "<\\/")
-    auth_json = json.dumps(access_token).replace("</", "<\\/")
-    url_json = json.dumps(st.secrets["SUPABASE_URL"].rstrip("/")).replace("</", "<\\/")
-    key_json = json.dumps(st.secrets["SUPABASE_PUBLISHABLE_KEY"]).replace("</", "<\\/")
+    encoded = {key: json.dumps(value).replace("</", "<\\/") for key, value in values.items()}
     html = f"""
-    <div style="font-family:Arial,sans-serif;padding:12px;color:#172033">
-      <p><b>Staging {mode_label} Mode</b> — {product_name}; ₹{amount_label}.
-      A newly verified captured payment grants this selected product to this Staging account.</p>
-      <button id="appora-pay" style="background:#2563eb;color:white;border:0;border-radius:8px;padding:12px 20px;font-weight:700">
-        Pay ₹{amount_label} {mode_label} Order
+    <div style="font-family:Arial,sans-serif;padding:10px;color:#172033">
+      <button id="appora-customer-pay" style="background:#2563eb;color:white;border:0;border-radius:8px;padding:13px 22px;font-weight:700;width:100%">
+        Pay Now — {product_name}
       </button>
-      <button id="appora-retry-verify" style="display:none;margin-left:8px;background:#0f766e;color:white;border:0;border-radius:8px;padding:12px 16px;font-weight:700">
-        Retry verification only
-      </button>
-      {"" if payment_mode == "live" else '<button id="appora-simulate-checkout-success" style="margin-left:8px;background:#475569;color:white;border:0;border-radius:8px;padding:12px 16px;font-weight:700">Simulate success callback (no payment)</button>'}
-      <p id="appora-payment-status" role="status" aria-live="polite" style="margin-top:12px">Ready to open secure Razorpay Checkout.</p>
+      <p id="appora-customer-payment-status" role="status" aria-live="polite" style="margin-top:10px">Secure Razorpay checkout.</p>
     </div>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
     <script>
     (() => {{
-      const options = {config_json};
-      const accessToken = {auth_json};
-      const supabaseUrl = {url_json};
-      const publishableKey = {key_json};
-      const status = document.getElementById("appora-payment-status");
-      const button = document.getElementById("appora-pay");
-      const retryButton = document.getElementById("appora-retry-verify");
-      const simulateButton = document.getElementById("appora-simulate-checkout-success");
-      let lastPayment = null;
-      let verifying = false;
+      const productCode = {encoded["product"]}, productName = {encoded["name"]};
+      const customerEmail = {encoded["email"]}, accessToken = {encoded["token"]};
+      const supabaseUrl = {encoded["url"]}, publishableKey = {encoded["key"]};
+      const button = document.getElementById("appora-customer-pay");
+      const status = document.getElementById("appora-customer-payment-status");
+      let busy = false, verifying = false;
 
-      async function verifyPayment(payment, simulation = false) {{
-        if (!payment || !payment.razorpay_order_id ||
-            !payment.razorpay_payment_id || !payment.razorpay_signature) {{
-          throw new Error("Checkout se complete verification details nahi mile. Payment dobara na karein; support se sampark karein.");
+      async function verifyPayment(payment) {{
+        if (!payment || !payment.razorpay_order_id || !payment.razorpay_payment_id || !payment.razorpay_signature) {{
+          status.textContent = "Payment details incomplete. Dobara pay na karein; support se sampark karein.";
+          status.style.color = "#b45309"; busy = false; button.disabled = false; return;
         }}
         if (verifying) return;
-        verifying = true;
-        retryButton.disabled = true;
-        status.textContent = "Server par payment signature aur captured status verify ho raha hai...";
+        verifying = true; status.textContent = "Payment verify ho raha hai...";
         try {{
-          let response;
-          let result;
-          for (let attempt = 0; attempt < 3; attempt++) {{
+          let response, result;
+          for (let attempt=0; attempt<3; attempt++) {{
             try {{
               response = await fetch(supabaseUrl + "/functions/v1/verify-payment", {{
-                method: "POST",
-                headers: {{
-                  "apikey": publishableKey,
-                  "Authorization": "Bearer " + accessToken,
-                  "Content-Type": "application/json"
-                }},
-                body: JSON.stringify({{
-                  razorpay_order_id: payment.razorpay_order_id,
-                  razorpay_payment_id: payment.razorpay_payment_id,
-                  razorpay_signature: payment.razorpay_signature
-                }})
+                method:"POST", headers:{{"apikey":publishableKey,"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"}},
+                body:JSON.stringify({{razorpay_order_id:payment.razorpay_order_id,razorpay_payment_id:payment.razorpay_payment_id,razorpay_signature:payment.razorpay_signature}})
               }});
               result = await response.json();
               if (response.ok && result.verified) break;
-              if (response.status < 500 || attempt === 2) {{
-                throw new Error(result.error || "Payment verification failed");
-              }}
-            }} catch (error) {{
-              if (attempt === 2 || (response && response.status < 500)) throw error;
-            }}
-            await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 700 : 1600));
+              if (response.status < 500 || attempt===2) throw new Error(result.error || "Payment verification failed");
+            }} catch(error) {{ if (attempt===2 || (response && response.status<500)) throw error; }}
+            await new Promise(resolve=>setTimeout(resolve,attempt===0?700:1600));
           }}
-          if (!response || !response.ok || !result || !result.verified) {{
-            throw new Error((result && result.error) || "Payment verification failed");
-          }}
-          const fulfillment = result.fulfillment || {{}};
-          if (fulfillment.pending) {{
-            status.textContent = "Payment verified. Product activation is pending; do not pay again. Refresh Billing & Credits or contact support.";
-            status.style.color = "#b45309";
-          }} else if (fulfillment.eligible === false) {{
-            status.textContent = "This is an older Staging test order. It was verified but is not eligible for new credit or product grants.";
-            status.style.color = "#b45309";
-          }} else {{
-            status.textContent = "Payment verified and Staging product fulfilment completed. Refresh Billing & Credits to see your updated balance or entitlement.";
-            status.style.color = "#087443";
-          }}
-          retryButton.style.display = "none";
-        }} catch (error) {{
-          if (simulation && error.message === "Order not found for this account") {{
-            status.textContent = "Simulation passed: the same Checkout success handler called verify-payment and the server safely rejected the fake order. No payment/order/credits changed. This does not test Razorpay's live SDK event.";
-            status.style.color = "#087443";
-            retryButton.style.display = "none";
-            return false;
-          }}
-          status.textContent = "Payment details received, but server verification is pending: " +
-            (error.message || "Please retry verification. Do not pay again.");
-          status.style.color = "#b45309";
-          retryButton.style.display = "inline-block";
-          return false;
-        }} finally {{
-          verifying = false;
-          retryButton.disabled = false;
-          button.disabled = false;
-        }}
+          if (!response || !response.ok || !result || !result.verified) throw new Error((result && result.error)||"Verification pending");
+          const f=result.fulfillment||{{}};
+          if (f.pending) {{ status.textContent="Payment verified; activation pending. Dobara pay na karein. Billing & Credits refresh karein."; status.style.color="#b45309"; }}
+          else if (f.eligible===false) {{ status.textContent="Order product grant ke liye eligible nahi hai. Support se sampark karein."; status.style.color="#b45309"; }}
+          else {{ status.textContent="Payment verified and product activated. Billing & Credits refresh karein."; status.style.color="#087443"; }}
+        }} catch(error) {{
+          status.textContent="Verification pending: "+(error.message||"Dobara pay na karein; support se sampark karein.");
+          status.style.color="#b45309";
+        }} finally {{ verifying=false; busy=false; button.disabled=false; }}
       }}
 
-      async function checkoutSuccessHandler(payment, simulation = false) {{
-        lastPayment = payment;
-        retryButton.style.display = "inline-block";
-        return await verifyPayment(payment, simulation);
-      }}
-
-      retryButton.addEventListener("click", () => {{
-        if (lastPayment) verifyPayment(lastPayment);
-      }});
-
-      if (simulateButton) simulateButton.addEventListener("click", async () => {{
-        simulateButton.disabled = true;
-        status.textContent = "Running the shared Checkout success handler with fake payment details...";
+      button.addEventListener("click", async () => {{
+        if (busy) return;
+        if (!window.Razorpay) {{ status.textContent="Razorpay load nahi hua. Refresh karke dobara try karein."; return; }}
+        busy=true; button.disabled=true; status.textContent="Secure payment order ban raha hai...";
         try {{
-          await checkoutSuccessHandler({{
-            razorpay_order_id: "order_appora_shared_handler_no_payment",
-            razorpay_payment_id: "pay_appora_shared_handler_no_payment",
-            razorpay_signature: "0".repeat(64)
-          }}, true);
-        }} catch (error) {{
-          status.textContent = "Simulation did not pass: " + (error.message || "Unexpected error") + ". No payment was attempted.";
-          status.style.color = "#b45309";
-        }} finally {{
-          simulateButton.disabled = false;
+          const response=await fetch(supabaseUrl+"/functions/v1/create-payment-order", {{
+            method:"POST", headers:{{"apikey":publishableKey,"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"}},
+            body:JSON.stringify({{product_code:productCode}})
+          }});
+          const order=await response.json();
+          if (!response.ok || !order.order_id || !order.key_id || !order.amount) throw new Error(order.error||"Order create nahi hua");
+          status.textContent="Razorpay Checkout khul raha hai...";
+          const checkout=new Razorpay({{
+            key:order.key_id, amount:order.amount, currency:order.currency||"INR", order_id:order.order_id,
+            name:"APPORA AI", description:productName, prefill:{{email:customerEmail}}, theme:{{color:"#2563eb"}},
+            handler:async payment=>{{ await verifyPayment(payment); }},
+            modal:{{ondismiss:()=>{{status.textContent="Checkout band hua. Payment complete hui ho to dobara pay na karein; Billing & Credits refresh karein.";busy=false;button.disabled=false;}}}}
+          }});
+          checkout.open();
+        }} catch(error) {{
+          status.textContent=error.message||"Checkout start nahi ho saka."; status.style.color="#b45309";
+          busy=false; button.disabled=false;
         }}
-      }});
-
-      button.addEventListener("click", () => {{
-        if (!window.Razorpay) {{
-          status.textContent = "Razorpay Checkout load nahi hua. Internet check karke refresh karein.";
-          return;
-        }}
-        button.disabled = true;
-        status.textContent = "Razorpay {mode_label} Checkout khul raha hai...";
-        const checkout = new Razorpay({{
-          ...options,
-          handler: async (payment) => {{
-            await checkoutSuccessHandler(payment);
-          }},
-          modal: {{
-            ondismiss: () => {{
-              status.textContent = "Checkout band hua. Agar payment complete hua tha, dobara payment na karein; support se sampark karein.";
-              button.disabled = false;
-            }}
-          }}
-        }});
-        checkout.on("payment.failed", async (event) => {{
-          const error = event && event.error ? event.error : {{}};
-          const metadata = error.metadata || {{}};
-          const failedOrderId = metadata.order_id || options.order_id;
-          const failedPaymentId = metadata.payment_id;
-          const description = error.description || "Please check Razorpay payment status.";
-          button.disabled = true;
-          if (failedPaymentId && failedOrderId) {{
-            status.textContent = "Payment result ko Razorpay server se dobara verify kiya ja raha hai...";
-            try {{
-              const response = await fetch(supabaseUrl + "/functions/v1/verify-captured-payment", {{
-                method: "POST",
-                headers: {{
-                  "apikey": publishableKey,
-                  "Authorization": "Bearer " + accessToken,
-                  "Content-Type": "application/json"
-                }},
-                body: JSON.stringify({{
-                  razorpay_order_id: failedOrderId,
-                  razorpay_payment_id: failedPaymentId
-                }})
-              }});
-              let result = {{}};
-              try {{ result = await response.json(); }} catch (_) {{}}
-              if (response.ok && result.verified) {{
-                status.textContent = "Razorpay confirmed the captured payment. Staging fulfilment has been processed or can be retried from the same order; do not pay again.";
-                status.style.color = "#087443";
-                button.disabled = false;
-                return;
-              }}
-              status.textContent = "Checkout ne failure report ki aur Razorpay ne captured payment confirm nahi ki: " +
-                (result.error || description) + ". Dashboard status check karein; dobara pay na karein agar captured dikhe.";
-            }} catch (verificationError) {{
-              status.textContent = "Payment status automatic verify nahi ho saka. Razorpay Dashboard check karein aur captured dikhe to dobara pay na karein.";
-            }}
-          }} else {{
-            status.textContent = "Razorpay ne payment failure report ki: " + description +
-              " Payment ID callback mein nahi mila. Dashboard status check karein; captured dikhe to dobara pay na karein.";
-          }}
-          status.style.color = "#b45309";
-          button.disabled = false;
-        }});
-        checkout.open();
       }});
     }})();
     </script>
     """
-    components.html(html, height=260, scrolling=False)
+    components.html(html, height=125, scrolling=False)
 
 def render_verify_callback_diagnostic(access_token):
     """Exercise the browser-to-Edge-Function verification path without creating or paying an order."""
@@ -2606,75 +2471,29 @@ else:
     if st.button("Refresh billing and app access", key="appora_refresh_billing"):
         st.rerun()
 
-    # Staging customer checkout remains disabled until the admin-only Live test is complete.
-    st.info(
-        "Staging customer payment checkout abhi disabled hai. Payment testing sirf "
-        "APPORA Admin ke restricted Live test section se hogi."
+    # Authenticated Staging customers can select a product and use one Pay Now action.
+    st.markdown("### 🛒 Plans & Top-ups")
+    customer_products = {
+        "₹99 Top-up — 200 Credits": "topup_99",
+        "₹199 Top-up — 400 Credits": "topup_199",
+        "₹299 Top-up — 650 Credits": "topup_299",
+        "Monthly Basic — ₹499 / 1,000 Credits": "monthly_basic",
+        "Monthly Pro — ₹999 / 2,200 Credits": "monthly_pro",
+        "Monthly Business — ₹1,999 / 5,000 Credits": "monthly_business",
+        "Yearly Basic — ₹999 / 2,000 Credits": "yearly_basic",
+        "Yearly Pro — ₹1,999 / 4,500 Credits": "yearly_pro",
+        "Yearly Business — ₹4,999 / 12,500 Credits": "yearly_business",
+    }
+    selected_product_label = st.selectbox(
+        "Choose your plan or top-up",
+        list(customer_products.keys()),
+        key="appora_customer_checkout_product",
     )
-
-    if is_admin:
-        st.divider()
-        with st.expander("💳 Razorpay Staging Live Checkout (Admin only)", expanded=False):
-            st.warning(
-                "Yeh ek authorized real-payment test hai: ₹99 charge hoga aur successful "
-                "captured payment par isi Staging admin account ko 200 Credits milenge. "
-                "Customer checkout disabled rahega. Production par iska koi asar nahi hoga."
-            )
-            render_verify_callback_diagnostic(st.session_state.access_token)
-
-            if st.button("Check Razorpay Live Configuration (read-only)", key="appora_check_razorpay_live_config"):
-                try:
-                    config_status = check_razorpay_test_config(st.session_state.access_token)
-                    live_ready = (
-                        config_status.get("mode") == "live"
-                        and config_status.get("live_credentials_configured")
-                        and config_status.get("webhook_secret_configured")
-                    )
-                    if live_ready:
-                        st.success("Staging Live credentials aur webhook secret ready hain. Abhi koi order/payment create nahi hua.")
-                    else:
-                        st.error("Staging Live configuration complete nahi hai. Abhi order/payment create na karein.")
-                except Exception as error:
-                    st.error(f"Live configuration check failed: {type(error).__name__}")
-
-            if st.button("Create ₹99 Live Order (200 Credits)", key="appora_create_razorpay_live_99_order"):
-                try:
-                    config_status = check_razorpay_test_config(st.session_state.access_token)
-                    live_ready = (
-                        config_status.get("mode") == "live"
-                        and config_status.get("live_credentials_configured")
-                        and config_status.get("webhook_secret_configured")
-                    )
-                    if not live_ready:
-                        st.error("Staging Live configuration ready nahi hai. Koi order create nahi kiya gaya.")
-                    else:
-                        live_order = create_razorpay_test_order(
-                            "topup_99",
-                            st.session_state.access_token
-                        )
-                        if "Live Mode" not in str(live_order.get("note", "")):
-                            st.error("Order Live Mode confirm nahi hua. Is order ka payment na karein.")
-                        else:
-                            st.session_state["appora_pending_live_99_order"] = live_order
-                            st.success("₹99 Live order create ho gaya. Payment abhi nahi hui; Pay button dabane se pehle amount aur 200 Credits dobara check karein.")
-                except Exception as error:
-                    st.error(f"₹99 Live order create nahi hua: {type(error).__name__}")
-
-            pending_live_order = st.session_state.get("appora_pending_live_99_order")
-            if pending_live_order:
-                render_razorpay_test_checkout(
-                    pending_live_order,
-                    st.session_state.access_token,
-                    current_user_email
-                )
-                if st.button("Clear pending ₹99 Live order", key="appora_clear_razorpay_live_99_order"):
-                    st.session_state.pop("appora_pending_live_99_order", None)
-                    st.rerun()
-
-            st.caption(
-                "Payment captured hone ke baad verify-payment server-side signature aur captured "
-                "status verify karega; webhook/fulfilment ke bina Credits manually add nahi honge."
-            )
+    render_customer_razorpay_checkout(
+        customer_products[selected_product_label],
+        st.session_state.access_token,
+        current_user_email,
+    )
 
 
     st.divider()
