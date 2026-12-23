@@ -65,6 +65,7 @@ with st.expander("Credit top-up packs", expanded=True):
     st.markdown("""
     | Pack | Credits | Price |
     |---|---:|---:|
+    | ₹99 Pack | 200 | ₹99 |
     | ₹199 Pack | 400 | ₹199 |
     | ₹299 Pack | 650 | ₹299 |
     """)
@@ -388,6 +389,7 @@ def render_insufficient_credits(error):
         "Yeh estimate hai; final charge verified AI token usage ke hisaab se hi hoga."
     )
     packages = [
+        ("₹99 Top-up", 200, "₹99"),
         ("₹199 Top-up", 400, "₹199"),
         ("₹299 Top-up", 650, "₹299"),
         ("Basic Monthly", 1000, "₹499/month"),
@@ -2605,6 +2607,7 @@ else:
         st.rerun()
 
     product_choices = {
+        "topup_99": "₹99 top-up — 200 Credits",
         "topup_199": "₹199 top-up — 400 Credits",
         "monthly_basic": "Monthly Basic — 1,000 Credits — ₹499/month",
         "monthly_pro": "Monthly Pro — 2,200 Credits — ₹999/month",
