@@ -9,7 +9,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const prices: Record<string, number> = {
-  topup_199: 19900, topup_299: 29900,
+  topup_99: 9900, topup_199: 19900, topup_299: 29900,
   monthly_basic: 49900, monthly_pro: 99900, monthly_business: 199900,
   yearly_basic: 99900, yearly_pro: 199900, yearly_business: 499900,
 };
