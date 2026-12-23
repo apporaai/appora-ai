@@ -3505,6 +3505,33 @@ Task:
 
 
         # -------------------------------
+        # ADMIN RAZORPAY CONFIGURATION CHECK
+        # -------------------------------
+        with st.expander("💳 Razorpay Configuration Check (Staging)", expanded=False):
+            st.caption("Read-only check. Sirf mode aur configured/not-configured status dikhte hain; API keys aur webhook secrets kabhi display nahi hote.")
+            if st.button("Check Razorpay Configuration", key="admin_check_razorpay_config"):
+                try:
+                    razorpay_config = check_razorpay_test_config(st.session_state.access_token)
+                    current_mode = str(razorpay_config.get("mode") or "unknown").lower()
+                    st.metric("Staging Razorpay Mode", current_mode.upper())
+                    test_ready = bool(razorpay_config.get("test_credentials_configured"))
+                    live_ready = bool(razorpay_config.get("live_credentials_configured"))
+                    webhook_ready = bool(razorpay_config.get("webhook_secret_configured"))
+                    col_test, col_live, col_webhook = st.columns(3)
+                    col_test.metric("Test Credentials", "Ready" if test_ready else "Missing")
+                    col_live.metric("Live Credentials", "Ready" if live_ready else "Missing")
+                    col_webhook.metric("Webhook Secret", "Ready" if webhook_ready else "Missing")
+                    if current_mode == "live" and live_ready and webhook_ready:
+                        st.success("Staging Live configuration checks passed. Abhi koi order ya payment create nahi hua.")
+                    elif current_mode == "test" and test_ready:
+                        st.info("Staging abhi Test Mode mein hai. Live payment create nahi hua.")
+                    else:
+                        st.warning(razorpay_config.get("message") or "Configuration incomplete hai. Payment create na karein.")
+                except Exception as error:
+                    st.error(f"Razorpay configuration check nahi ho saka: {type(error).__name__}")
+
+
+        # -------------------------------
         # ADMIN BILLING & CREDIT MONITOR
         # -------------------------------
         with st.expander("💳 Billing & Credits Monitor", expanded=True):
