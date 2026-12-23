@@ -116,8 +116,9 @@ if APPORA_ENV == "staging":
     )
 else:
     st.info(
-        "Production customer payment checkout abhi enabled nahi hai. Payment activation "
-        "aur Live transaction testing complete hone tak yahan payment na karein."
+        "Production Razorpay checkout available hai. Production mein successful live "
+        "payment aur Credits fulfilment ka end-to-end test abhi nahi hua hai. Payment "
+        "status uncertain ho to dobara payment na karein; apporaai.support@gmail.com par sampark karein."
     )
 
 
@@ -454,8 +455,8 @@ def render_insufficient_credits(error):
             "multiple top-ups/plans combine karne honge."
         )
     st.caption(
-        "Production customer checkout abhi enabled nahi hai. Customer ko purchase se pehle "
-        "Billing & Credits section mein current balance refresh karna chahiye."
+        "Production Razorpay checkout available hai. Successful payment ke baad Billing & Credits "
+        "section mein balance refresh karein. Payment status uncertain ho to dobara pay na karein."
     )
 
 
