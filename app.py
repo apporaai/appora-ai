@@ -2998,10 +2998,21 @@ Task:
         for app in st.session_state.my_apps:
             app_id = app["id"]
             app_updated_at = app.get("updated_at", "")
-            with st.expander(
-                f"📱 {app['app_name']}  ·  Last updated: {app_updated_at}",
-                expanded=False,
+            app_is_open = st.session_state.get("expanded_my_app_id") == app_id
+            app_toggle_label = (
+                f"📱 {'▼' if app_is_open else '▶'} {app['app_name']}  ·  Last updated: {app_updated_at}"
+            )
+            if st.button(
+                app_toggle_label,
+                key=f"toggle_my_app_{app_id}",
+                use_container_width=True,
             ):
+                st.session_state["expanded_my_app_id"] = (
+                    None if app_is_open else app_id
+                )
+                st.rerun()
+
+            if app_is_open:
 
                 with st.expander("🎨 App Icon / Logo", expanded=False):
                     st.caption("Apni app ka PNG/JPG/WebP logo upload karein. Upload na karne par app ke naam aur kaam ke hisaab se automatic icon banega.")
