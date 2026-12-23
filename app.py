@@ -287,7 +287,7 @@ def check_razorpay_test_config(access_token):
 
 
 def create_razorpay_test_order(product_code, access_token, app_id=None):
-    """Create a server-validated Razorpay Test Mode order."""
+    """Create a server-validated Staging Razorpay order in the configured mode."""
     response = requests.post(
         f"{st.secrets['SUPABASE_URL'].rstrip('/')}/functions/v1/create-payment-order",
         headers={
@@ -819,7 +819,7 @@ def complete_paid_app_edit(app_id, app_format, html_content, access_token):
 
 
 def render_razorpay_test_checkout(order, access_token, customer_email):
-    """Render a browser-side Razorpay Checkout with retryable server verification."""
+    """Render mode-aware Staging Razorpay Checkout with server-side verification."""
     product_names = {
         "app_html": "HTML app purchase",
         "app_apk": "Android APK purchase",
@@ -841,6 +841,8 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
         "yearly_business": "Yearly Business — 12,500 credits",
     }
     product_name = product_names.get(order.get("product_code"), "APPORA purchase")
+    payment_mode = "live" if "Live Mode" in str(order.get("note", "")) else "test"
+    mode_label = "Live" if payment_mode == "live" else "Test"
     amount_rupees = int(order["amount"]) / 100
     amount_label = f"{amount_rupees:.2f}"
     checkout_config = {
@@ -848,7 +850,7 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
         "amount": order["amount"],
         "currency": order["currency"],
         "order_id": order["order_id"],
-        "name": "APPORA AI (Staging Test)",
+        "name": f"APPORA AI (Staging {mode_label})",
         "description": product_name,
         "prefill": {"email": customer_email or ""},
         "theme": {"color": "#2563eb"},
@@ -859,17 +861,15 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
     key_json = json.dumps(st.secrets["SUPABASE_PUBLISHABLE_KEY"]).replace("</", "<\\/")
     html = f"""
     <div style="font-family:Arial,sans-serif;padding:12px;color:#172033">
-      <p><b>Staging Test Mode only</b> — {product_name}; ₹{amount_label}.
-      A newly verified test payment grants this selected product to this Staging account.</p>
+      <p><b>Staging {mode_label} Mode</b> — {product_name}; ₹{amount_label}.
+      A newly verified captured payment grants this selected product to this Staging account.</p>
       <button id="appora-pay" style="background:#2563eb;color:white;border:0;border-radius:8px;padding:12px 20px;font-weight:700">
-        Pay ₹{amount_label} Test Order
+        Pay ₹{amount_label} {mode_label} Order
       </button>
       <button id="appora-retry-verify" style="display:none;margin-left:8px;background:#0f766e;color:white;border:0;border-radius:8px;padding:12px 16px;font-weight:700">
         Retry verification only
       </button>
-      <button id="appora-simulate-checkout-success" style="margin-left:8px;background:#475569;color:white;border:0;border-radius:8px;padding:12px 16px;font-weight:700">
-        Simulate success callback (no payment)
-      </button>
+      {"" if payment_mode == "live" else '<button id="appora-simulate-checkout-success" style="margin-left:8px;background:#475569;color:white;border:0;border-radius:8px;padding:12px 16px;font-weight:700">Simulate success callback (no payment)</button>'}
       <p id="appora-payment-status" role="status" aria-live="polite" style="margin-top:12px">Ready to open secure Razorpay Checkout.</p>
     </div>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
@@ -967,7 +967,7 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
         if (lastPayment) verifyPayment(lastPayment);
       }});
 
-      simulateButton.addEventListener("click", async () => {{
+      if (simulateButton) simulateButton.addEventListener("click", async () => {{
         simulateButton.disabled = true;
         status.textContent = "Running the shared Checkout success handler with fake payment details...";
         try {{
@@ -990,7 +990,7 @@ def render_razorpay_test_checkout(order, access_token, customer_email):
           return;
         }}
         button.disabled = true;
-        status.textContent = "Razorpay Checkout khul raha hai...";
+        status.textContent = "Razorpay {mode_label} Checkout khul raha hai...";
         const checkout = new Razorpay({{
           ...options,
           handler: async (payment) => {{
@@ -2617,7 +2617,7 @@ else:
         "yearly_business": "Yearly Business — 12,500 Credits — ₹4,999/year",
     }
     selected_product = st.selectbox(
-        "Choose a Staging test product",
+        "Choose a Staging payment product",
         options=list(product_choices),
         format_func=lambda code: product_choices[code],
         key="appora_billing_product_v2",
@@ -2625,16 +2625,16 @@ else:
     selected_app_id = None
     # App HTML/APK purchases and paid edit packs have been retired.
 
-    if st.button("Create Staging Test Order", key="appora_create_customer_billing_order"):
+    if st.button("Create Staging Payment Order", key="appora_create_customer_billing_order"):
         try:
             order = create_razorpay_test_order(
                 selected_product,
                 st.session_state.access_token,
             )
             st.session_state["appora_customer_billing_order"] = order
-            st.success("Staging Test Order create ho gaya. Abhi koi payment nahi ki gayi.")
+            st.success("Staging payment order create ho gaya. Abhi payment nahi ki gayi.")
         except Exception as billing_error:
-            st.error(f"Test order create nahi hua: {billing_error}")
+            st.error(f"Payment order create nahi hua: {billing_error}")
 
     customer_pending_order = st.session_state.get("appora_customer_billing_order")
     if customer_pending_order:
@@ -2643,7 +2643,7 @@ else:
             st.session_state.access_token,
             current_user_email,
         )
-        if st.button("Clear pending test order", key="appora_clear_customer_billing_order"):
+        if st.button("Clear pending payment order", key="appora_clear_customer_billing_order"):
             st.session_state.pop("appora_customer_billing_order", None)
             st.rerun()
 
