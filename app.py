@@ -2256,21 +2256,21 @@ if not st.session_state.access_token:
         <script>
         (() => {
           const fieldConfig = [
-            ["Your Name", "name", "name"],
-            ["Your Email Address", "email", "email"],
-            ["Mobile Number (Optional)", "tel", "tel"],
-            ["Create Password", "new-password", "new-password"],
-            ["Confirm Password", "new-password", "new-password"]
+            ["Your Name", "name", "signup_name", "words"],
+            ["Your Email Address", "email", "signup_email", "none"],
+            ["Mobile Number (Optional)", "tel", "signup_phone", "none"],
+            ["Create Password", "new-password", "signup_password", "none"],
+            ["Confirm Password", "new-password", "signup_password_confirm", "none"]
           ];
           const syncAutofillFields = () => {
             try {
               const doc = window.parent.document;
-              fieldConfig.forEach(([label, autocomplete, fieldName]) => {
+              fieldConfig.forEach(([label, autocomplete, fieldName, autocapitalize]) => {
                 const input = doc.querySelector('input[aria-label="' + label + '"]');
                 if (!input) return;
                 input.setAttribute("autocomplete", autocomplete);
-                input.setAttribute("name", "appora_signup_" + fieldName.replace(/[^a-z0-9]/gi, "_"));
-                input.setAttribute("autocapitalize", autocomplete === "email" ? "none" : "words");
+                input.setAttribute("name", "appora_" + fieldName);
+                input.setAttribute("autocapitalize", autocapitalize);
                 input.setAttribute("spellcheck", "false");
                 if (input.value && input.dataset.apporaSyncedValue !== input.value) {
                   const setter = Object.getOwnPropertyDescriptor(
