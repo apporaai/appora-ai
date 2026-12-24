@@ -41,35 +41,58 @@ def extract_html(text):
             raise RuntimeError("invalid_html_document")
     return html
 
+def provider_status_code(error):
+    for value in (getattr(error, "code", None), getattr(error, "status_code", None),
+                  getattr(getattr(error, "response", None), "status_code", None)):
+        try:
+            if value is not None:
+                return int(value)
+        except (TypeError, ValueError):
+            continue
+    return None
+
 def transient(error):
-    code = getattr(error, "code", None) or getattr(error, "status_code", None)
-    try:
-        code = int(code)
-    except (TypeError, ValueError):
-        code = None
+    code = provider_status_code(error)
     message = str(error).lower()
     return code == 429 or (code is not None and 500 <= code <= 599) or any(
         x in message for x in ("429", "resource_exhausted", "rate limit", "quota", "503", "502", "500", "504", "deadline exceeded", "timed out", "timeout", "connection reset", "connection error", "temporarily unavailable", "service unavailable")
     )
 
+def generate_with_retry(client, contents, config):
+    # Retry only transient provider/network failures; never retry validation or app-save errors.
+    for attempt in range(3):
+        try:
+            return client.models.generate_content(
+                model="gemini-3.8-flash",
+                contents=contents,
+                config=config,
+            )
+        except Exception as exc:
+            if attempt >= 2 or not transient(exc):
+                raise
+            delay = 8 * (attempt + 1)
+            print(
+                f"AI_PROVIDER_RETRY attempt={attempt + 1}/2 "
+                f"status_code={provider_status_code(exc)} wait_seconds={delay}",
+                flush=True,
+            )
+            time.sleep(delay)
+
+def safe_provider_error(error):
+    message = str(error)
+    message = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[REDACTED_API_KEY]", message)
+    message = re.sub(r"(?i)(key|api[_-]?key)(\\s*[=:]\\s*)[^\\s,;]+", r"\\1\\2[REDACTED]", message)
+    return message[:600].replace("\\n", " ")
+
 def main():
     job = post("claim-ai-generation", {"job_id": JOB_ID})
     from google.genai import types
     client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=480000))
-    response = None
-    for attempt in range(2):
-        try:
-            response = client.models.generate_content(
-                model="gemini-3.8-flash",
-                contents=job["prompt"],
-                config={"max_output_tokens": 65536},
-            )
-            break
-        except Exception as exc:
-            if attempt == 0 and transient(exc):
-                time.sleep(8)
-                continue
-            raise
+    response = generate_with_retry(
+        client,
+        job["prompt"],
+        {"max_output_tokens": 65536},
+    )
 
     # Gemini 3.8 Flash has a hard per-response ceiling of 65,536 output tokens.
     # If HTML is cut off at that ceiling, continue from the exact model response.
@@ -106,15 +129,15 @@ def main():
             if not candidates or getattr(candidates[0], "content", None) is None:
                 raise RuntimeError("continuation_context_missing")
             continuation_count += 1
-            response = client.models.generate_content(
-                model="gemini-3.8-flash",
-                contents=[
+            response = generate_with_retry(
+                client,
+                [
                     candidates[0].content,
                     "Continue the exact HTML document from the precise point where the previous response stopped. "
                     "Do not repeat any earlier content. Output only the remaining raw HTML, with no Markdown fences "
                     "or explanation. Finish the document with closing body and html tags.",
                 ],
-                config={"max_output_tokens": 65536},
+                {"max_output_tokens": 65536},
             )
 
     prompt_tokens = total_prompt
@@ -166,5 +189,11 @@ if __name__ == "__main__":
             post("fail-ai-generation", {"job_id": JOB_ID, "error_code": code}, timeout=60)
         except Exception:
             pass
-        print(f"APPORA AI generation failed safely ({type(exc).__name__}).")
+        print(
+            f"APPORA_GENERATION_ERROR type={type(exc).__name__} "
+            f"status_code={provider_status_code(exc)} "
+            f"transient={transient(exc)} message={safe_provider_error(exc)}",
+            flush=True,
+        )
+        print(f"APPORA AI generation failed safely ({type(exc).__name__}).", flush=True)
         sys.exit(1)
