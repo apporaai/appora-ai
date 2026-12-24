@@ -458,6 +458,20 @@ def render_insufficient_credits(error):
         "Production Razorpay checkout available hai. Successful payment ke baad Billing & Credits "
         "section mein balance refresh karein. Payment status uncertain ho to dobara pay na karein."
     )
+    st.markdown(
+        """
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 4px">
+          <a href="#appora-subscription-plans" style="flex:1;min-width:190px;text-align:center;text-decoration:none;background:#2563eb;color:white;padding:13px 12px;border-radius:9px;font-weight:700">
+            📅 Buy / Renew Subscription
+          </a>
+          <a href="#appora-credit-topups" style="flex:1;min-width:190px;text-align:center;text-decoration:none;background:#0f766e;color:white;padding:13px 12px;border-radius:9px;font-weight:700">
+            ⚡ Recharge Credits
+          </a>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption("Button par click karke seedha Billing & Credits ke sambandhit purchase section par jaayein.")
 
 
 def queue_ai_generation_job(payload):
