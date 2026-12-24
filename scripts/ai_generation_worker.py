@@ -81,8 +81,8 @@ def generate_with_retry(client, contents, config):
 def safe_provider_error(error):
     message = str(error)
     message = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[REDACTED_API_KEY]", message)
-    message = re.sub(r"(?i)(key|api[_-]?key)(\\s*[=:]\\s*)[^\\s,;]+", r"\\1\\2[REDACTED]", message)
-    return message[:600].replace("\\n", " ")
+    message = re.sub(r"(?i)(key|api[_-]?key)(\s*[=:]\s*)[^\s,;]+", r"\1\2[REDACTED]", message)
+    return message[:600].replace("\n", " ")
 
 def main():
     job = post("claim-ai-generation", {"job_id": JOB_ID})
