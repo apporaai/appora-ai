@@ -617,6 +617,15 @@ def render_customer_notifications(current_user_id):
                     except Exception as mark_error:
                         st.error("Notification update nahi ho saka.")
                         print("APPORA notification read update failed: " + type(mark_error).__name__)
+                if st.button("Delete", key=f"appora_notification_delete_{item['id']}"):
+                    try:
+                        supabase.table("app_notifications").delete().eq(
+                            "id", item["id"]
+                        ).eq("user_id", str(current_user_id)).execute()
+                        st.rerun()
+                    except Exception as delete_error:
+                        st.error("Notification delete nahi ho saka.")
+                        print("APPORA notification delete failed: " + type(delete_error).__name__)
     st.caption("Email alerts abhi activate nahi hain; in-app notifications bina paid email service ke kaam karti hain.")
 
 
