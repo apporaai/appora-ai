@@ -2251,6 +2251,50 @@ if not st.session_state.access_token:
             key="confirm_password"
         )
 
+        # Expose standard autofill hints and synchronize browser-filled values with Streamlit.
+        components.html("""
+        <script>
+        (() => {
+          const fieldConfig = [
+            ["Your Name", "name", "name"],
+            ["Your Email Address", "email", "email"],
+            ["Mobile Number (Optional)", "tel", "tel"],
+            ["Create Password", "new-password", "new-password"],
+            ["Confirm Password", "new-password", "new-password"]
+          ];
+          const syncAutofillFields = () => {
+            try {
+              const doc = window.parent.document;
+              fieldConfig.forEach(([label, autocomplete, fieldName]) => {
+                const input = doc.querySelector('input[aria-label="' + label + '"]');
+                if (!input) return;
+                input.setAttribute("autocomplete", autocomplete);
+                input.setAttribute("name", "appora_signup_" + fieldName.replace(/[^a-z0-9]/gi, "_"));
+                input.setAttribute("autocapitalize", autocomplete === "email" ? "none" : "words");
+                input.setAttribute("spellcheck", "false");
+                if (input.value && input.dataset.apporaSyncedValue !== input.value) {
+                  const setter = Object.getOwnPropertyDescriptor(
+                    window.parent.HTMLInputElement.prototype, "value"
+                  ).set;
+                  setter.call(input, input.value);
+                  input.dispatchEvent(new Event("input", { bubbles: true }));
+                  input.dispatchEvent(new Event("change", { bubbles: true }));
+                  input.dataset.apporaSyncedValue = input.value;
+                }
+              });
+            } catch (_) {}
+          };
+          syncAutofillFields();
+          const observer = new MutationObserver(syncAutofillFields);
+          try { observer.observe(window.parent.document.body, { childList: true, subtree: true }); } catch (_) {}
+          window.addEventListener("focus", syncAutofillFields);
+          window.addEventListener("pageshow", syncAutofillFields);
+          const timer = window.setInterval(syncAutofillFields, 500);
+          window.setTimeout(() => { window.clearInterval(timer); observer.disconnect(); }, 30000);
+        })();
+        </script>
+        """, height=0, scrolling=False)
+
         render_legal_documents()
         legal_acceptance = st.checkbox(
             "I have read and agree to the Privacy Policy and Terms & Conditions.",
@@ -2548,12 +2592,17 @@ else:
     if st.button("Refresh billing and app access", key="appora_refresh_billing"):
         st.rerun()
 
-    # Authenticated customers can select a product and use one Pay Now action.
-    st.markdown("### 🛒 Plans & Top-ups")
-    customer_products = {
-        "₹99 Top-up — 200 Credits": "topup_99",
-        "₹199 Top-up — 400 Credits": "topup_199",
-        "₹299 Top-up — 650 Credits": "topup_299",
+    # Prominent shortcuts take customers directly to the relevant purchase section.
+    st.markdown("""
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 18px">
+      <a href="#appora-subscription-plans" style="flex:1;min-width:190px;text-align:center;text-decoration:none;background:#2563eb;color:white;padding:14px 12px;border-radius:10px;font-weight:700">📅 Buy / Renew Subscription</a>
+      <a href="#appora-credit-topups" style="flex:1;min-width:190px;text-align:center;text-decoration:none;background:#0f766e;color:white;padding:14px 12px;border-radius:10px;font-weight:700">⚡ Recharge Credits</a>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown('<div id="appora-subscription-plans"></div>', unsafe_allow_html=True)
+    st.markdown("### 📅 Subscription Plans")
+    subscription_products = {
         "Monthly Basic — ₹499 / 1,000 Credits": "monthly_basic",
         "Monthly Pro — ₹999 / 2,200 Credits": "monthly_pro",
         "Monthly Business — ₹1,999 / 5,000 Credits": "monthly_business",
@@ -2561,13 +2610,32 @@ else:
         "Yearly Pro — ₹1,999 / 4,500 Credits": "yearly_pro",
         "Yearly Business — ₹4,999 / 12,500 Credits": "yearly_business",
     }
-    selected_product_label = st.selectbox(
-        "Choose your plan or top-up",
-        list(customer_products.keys()),
-        key="appora_customer_checkout_product",
+    selected_subscription_label = st.selectbox(
+        "Choose a subscription plan",
+        list(subscription_products.keys()),
+        key="appora_customer_subscription_product",
     )
     render_customer_razorpay_checkout(
-        customer_products[selected_product_label],
+        subscription_products[selected_subscription_label],
+        st.session_state.access_token,
+        current_user_email,
+    )
+
+    st.divider()
+    st.markdown('<div id="appora-credit-topups"></div>', unsafe_allow_html=True)
+    st.markdown("### ⚡ Credit Top-ups")
+    topup_products = {
+        "₹99 Top-up — 200 Credits": "topup_99",
+        "₹199 Top-up — 400 Credits": "topup_199",
+        "₹299 Top-up — 650 Credits": "topup_299",
+    }
+    selected_topup_label = st.selectbox(
+        "Choose a Credit top-up pack",
+        list(topup_products.keys()),
+        key="appora_customer_topup_product",
+    )
+    render_customer_razorpay_checkout(
+        topup_products[selected_topup_label],
         st.session_state.access_token,
         current_user_email,
     )
