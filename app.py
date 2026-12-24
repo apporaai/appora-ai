@@ -2334,6 +2334,7 @@ if not st.session_state.access_token:
                         "email": new_email.strip(),
                         "password": new_password,
                         "options": {
+                            "email_redirect_to": "https://appora.streamlit.app/",
                             "data": {
                                 "full_name": new_name.strip(),
                                 "phone": new_phone.strip(),
