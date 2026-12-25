@@ -430,7 +430,7 @@ def render_insufficient_credits(error):
     available_col.metric("Available Credits", f"{error.available_credits:,}")
     shortfall_col.metric("Additional Credits Needed", f"{error.shortfall:,}")
     st.caption(
-        "Required Credits mein 1.5× estimated reservation rule included hai. "
+        "Required Credits mein 1.25× estimated reservation rule included hai. "
         "Yeh estimate hai; final charge verified AI token usage ke hisaab se hi hoga."
     )
     packages = [
@@ -2883,8 +2883,8 @@ Mandatory APPORA login and cloud-data requirements:
                         raise RuntimeError("Prompt token estimate nahi mila; Credits safe rakhne ke liye request roki gayi.")
                     reserve_quote = price_usage(prompt_token_estimate, 0, 65536)
                     estimated_generation_credits = int(reserve_quote["credits_to_charge"])
-                    # Reserve 1.5x the estimate, rounded up, for generation safety; unused Credits are released at settlement.
-                    reserved_credits = (estimated_generation_credits * 3 + 1) // 2
+                    # Reserve 1.25x the estimate, rounded up, for generation safety; unused Credits are released at settlement.
+                    reserved_credits = (estimated_generation_credits * 5 + 3) // 4
                     queued = queue_ai_generation_job({
                         "request_id": ai_request_id,
                         "appora_app_id": appora_app_id,
@@ -2954,7 +2954,7 @@ Mandatory APPORA login and cloud-data requirements:
             height=100
         )
         if is_credit_edit:
-            st.caption("AI editing ka charge actual Gemini usage ke hisaab se hoga. Pehle maximum usage ke liye 1.5× estimated Credits (rounded up) reserve honge; successful save par actual charge settle hoga. Failed edit par reservation release hogi.")
+            st.caption("AI editing ka charge actual Gemini usage ke hisaab se hoga. Pehle maximum usage ke liye 1.25× estimated Credits (rounded up) reserve honge; successful save par actual charge settle hoga. Failed edit par reservation release hogi.")
         st.caption("Successful changes par koi limit nahi. Sirf isi app ki 3 lagatar genuine AI edit failures par 30-minute pause lagega; doosri apps par asar nahi padega. Gemini ki temporary API limit par failure count nahi badhega.")
         if st.button("💾 Apply Changes", key="apply_appora_edit"):
             if not edit_request.strip():
@@ -3029,7 +3029,7 @@ Task:
                             if prompt_tokens_estimate <= 0:
                                 raise RuntimeError("Prompt token estimate nahi mila; request safely roki gayi.")
                             estimate = int(price_usage(prompt_tokens_estimate, 0, edit_max_output_tokens)["credits_to_charge"])
-                            reserved = (estimate * 3 + 1) // 2
+                            reserved = (estimate * 5 + 3) // 4
                             edit_stage = "queue_background_job"
                             queued = queue_ai_edit_job({
                                 "request_id": edit_request_id,
