@@ -116,11 +116,21 @@
     return files;
   }
   document.getElementById('list').addEventListener('click', () => run(refreshList));
+  // The Android bridge becomes available asynchronously after the page starts.
+  // Refresh automatically when the adapter announces readiness, including after app relaunch.
+  window.addEventListener('appora:native-storage-ready', () => {
+    show('Native private storage bridge ready. Checking saved files…');
+    run(refreshList);
+  });
+  window.addEventListener('appora:native-storage-error', (event) => {
+    const detail = event && event.detail ? event.detail : 'Unknown bridge initialization error';
+    show('Native Storage initialization error: ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)));
+  });
   if (api() && api().available) {
-    show('Native private storage bridge detected. Ready for testing.');
+    show('Native private storage bridge detected. Checking saved files…');
     run(refreshList);
   } else {
-    show('Native bridge not detected. Check Android WebView compatibility and bridge initialization.');
+    show('Waiting for Native Storage bridge… Saved files will be checked automatically when it is ready.');
   }
 })();
 </script>
