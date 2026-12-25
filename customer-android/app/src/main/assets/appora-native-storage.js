@@ -6,6 +6,9 @@
   let sequence = 0;
   let bridge = null;
   let bridgeWaitPromise = null;
+  // Track Blobs returned by files.read() so older generated apps that still call
+  // URL.createObjectURL(await files.read(name)) can use the native streaming URL.
+  const privateMediaBlobs = new WeakMap();
 
   function attachBridge(candidate) {
     if (!candidate || typeof candidate.postMessage !== "function" ||
@@ -126,6 +129,7 @@
       const info = await api.readStream(name, (bytes) => { parts.push(bytes); });
       const blob = new Blob(parts, { type: info.mimeType });
       if (blob.size !== info.size) throw new Error("Read file size does not match stored file size.");
+      privateMediaBlobs.set(blob, String(name));
       return blob;
     },
     getPlayableUrl(name) {
@@ -140,6 +144,22 @@
     },
     async delete(name) { return request("delete", { name: String(name) }); }
   };
+
+  // Backward compatibility for already-generated storage apps (including Digital
+  // Clock): when a private video/audio Blob is converted to an object URL, return
+  // the same-origin native stream URL instead of a full in-memory Blob URL.
+  // Images/documents continue using normal Blob URLs.
+  try {
+    const originalCreateObjectURL = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = function (object) {
+      const name = object && privateMediaBlobs.get(object);
+      const mime = object && typeof object.type === "string" ? object.type : "";
+      if (name && /^(video|audio)\//i.test(mime)) return api.getPlayableUrl(name);
+      return originalCreateObjectURL(object);
+    };
+  } catch (error) {
+    console.warn("APPORA media URL compatibility hook unavailable:", error);
+  }
 
   window.APPORA_NATIVE_FILES = api;
   window.APPORA_NATIVE_FILES_STATUS = window.apporaNativeStorage ? "ready" : "waiting";
