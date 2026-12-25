@@ -1322,6 +1322,46 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
     });
   }
 
+  // File blobs use a separate local-only database so this feature never upgrades
+  // or changes the existing cloud-record database used by older generated apps.
+  const FILES_DB_NAME = "appora_files_v1";
+  let filesDbPromise;
+  function openFilesDb() {
+    if (!("indexedDB" in window)) return Promise.reject(new Error("This browser does not support local file storage."));
+    if (!filesDbPromise) {
+      filesDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(FILES_DB_NAME, 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains("files")) {
+            request.result.createObjectStore("files", { keyPath: "scope_key" });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open local file storage."));
+      });
+    }
+    return filesDbPromise;
+  }
+  async function fileRequest(mode, operation) {
+    const db = await openFilesDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("files", mode);
+      let request;
+      try { request = operation(tx.objectStore("files")); } catch (error) { reject(error); return; }
+      let result;
+      if (request) {
+        request.onsuccess = () => { result = request.result; };
+        request.onerror = () => reject(request.error || new Error("Local file operation failed."));
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error || new Error("Local file transaction failed."));
+      tx.onabort = () => reject(tx.error || new Error("Local file transaction was aborted."));
+    });
+  }
+  async function getAllFiles() {
+    return fileRequest("readonly", (store) => store.getAll());
+  }
+
   async function cachedUser() {
     const result = await client.auth.getSession();
     if (result.error) throw result.error;
@@ -1338,6 +1378,21 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
 
   function recordScope(userId, recordKey) {
     return config.appId + ":" + userId + ":" + String(recordKey);
+  }
+
+  // Defense in depth: reject file payloads before they can enter cloud-synced records.
+  function containsInlineFilePayload(value, seen = new Set()) {
+    if (value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return true;
+    if (typeof value === "string") {
+      if (/^data:(image|video|audio|application)\//i.test(value.trim())) return true;
+      const compact = value.replace(/\s/g, "");
+      if (compact.length >= 4096 && compact.length % 4 === 0 && /^[A-Za-z0-9+/]+=*$/.test(compact)) return true;
+      return false;
+    }
+    if (!value || typeof value !== "object" || seen.has(value)) return false;
+    seen.add(value);
+    if (Array.isArray(value)) return value.some((item) => containsInlineFilePayload(item, seen));
+    return Object.values(value).some((item) => containsInlineFilePayload(item, seen));
   }
 
   async function getAllFrom(storeName) {
@@ -1444,6 +1499,51 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
       },
       onChange: (callback) => client.auth.onAuthStateChange(callback)
     },
+    files: {
+      // File bytes are local-only. Browser preview uses IndexedDB; Android APK replaces this API with filesDir storage.
+      save: async (file) => {
+        const user = await requireUser();
+        if (!(file instanceof Blob)) throw new Error("A File or Blob is required.");
+        if (file.size < 1 || file.size > 1024 * 1024 * 1024) throw new Error("File size must be between 1 byte and 1 GB.");
+        const name = String(file.name || ("upload-" + Date.now())).trim().slice(0, 120);
+        if (!name) throw new Error("A file name is required.");
+        const scopeKey = recordScope(user.id, "file:" + name);
+        const row = { scope_key: scopeKey, user_id: user.id, name, mime_type: file.type || "application/octet-stream", size: file.size, blob: file, updated_at: new Date().toISOString() };
+        await fileRequest("readwrite", (store) => store.put(row));
+        return { name, mimeType: row.mime_type, size: row.size, localOnly: true };
+      },
+      list: async () => {
+        const user = await requireUser();
+        const prefix = config.appId + ":" + user.id + ":file:";
+        return (await getAllFiles()).filter((item) => item.scope_key.startsWith(prefix)).map((item) => ({ name: item.name, mimeType: item.mime_type, size: item.size, updatedAt: item.updated_at }));
+      },
+      read: async (name) => {
+        const user = await requireUser();
+        const scopeKey = recordScope(user.id, "file:" + String(name));
+        const item = await fileRequest("readonly", (store) => store.get(scopeKey));
+        if (!item || !(item.blob instanceof Blob)) throw new Error("File not found.");
+        return item.blob;
+      },
+      export: async (name) => {
+        const blob = await window.APPORA.files.read(name);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = String(name);
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return { name: String(name), exported: true };
+      },
+      delete: async (name) => {
+        const user = await requireUser();
+        const scopeKey = recordScope(user.id, "file:" + String(name));
+        await fileRequest("readwrite", (store) => store.delete(scopeKey));
+        return true;
+      }
+    },
     data: {
       list: async () => {
         const user = await requireUser();
@@ -1468,6 +1568,9 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
         const user = await requireUser();
         if (recordKey === undefined || recordKey === null || String(recordKey) === "") {
           throw new Error("A record key is required.");
+        }
+        if (containsInlineFilePayload(recordData)) {
+          throw new Error("File content is local-only. Use window.APPORA.files.save(file); do not save file bytes in business records.");
         }
         const key = String(recordKey);
         const scopeKey = recordScope(user.id, key);
@@ -2756,7 +2859,8 @@ Mandatory APPORA login and cloud-data requirements:
 - CRITICAL: implement actual cloud persistence in every create, edit, delete, and page-load path. Merely displaying the built-in login gate is NOT sufficient.
 - On initial page load, call window.APPORA.auth.getUser(); after a successful prior sign-in, the cached session can identify the local account while offline. Then call await window.APPORA.data.list() and render the returned records.
 - Register window.APPORA.auth.onChange(async (event, session) => ...) and whenever a user signs in or the session is restored, call window.APPORA.data.list() again and refresh the visible UI. When signed out, clear in-memory business records and do not show another account's records.
-- The injected window.APPORA.data API is LOCAL-FIRST: it commits records to durable, account-scoped IndexedDB before returning success, then attempts queued cloud synchronization when online. Do not access IndexedDB directly; use only the APPORA API.
+- The injected window.APPORA.data API is LOCAL-FIRST: it commits ordinary business records to durable, account-scoped IndexedDB before returning success, then attempts queued cloud synchronization when online. Do not access IndexedDB directly; use only the APPORA API.
+- NATIVE STORAGE SCOPE: Enable Native Storage ONLY when the app's primary purpose is storing, organizing, or managing user-owned files/media/data locally (for example, a file manager, photo/video organizer, or Clock One). For such a storage-focused app, include exactly `<meta name="appora-storage-mode" content="native-private">` in the document head and use window.APPORA.files.save(file), list(), read(name), export(name), and delete(name) for file contents. Add an Export/Download control where users need to take a stored file out of the app. Android APK stores files in that installed app's private internal storage; browser preview uses a separate local IndexedDB database. This mode is local-only: never sync file bytes to Supabase Database or Supabase Storage. Enforce the 1 GB per-file limit, show save errors, and save only non-sensitive file metadata in ordinary business records when needed. For previews use URL.createObjectURL(await window.APPORA.files.read(name)) and revoke object URLs when finished. For ordinary apps whose primary purpose is NOT file/data management, do NOT add the native-private marker merely because users can attach a photo, PDF, or document. Preserve their existing APPORA Cloud business-data and subscription-entitlement behavior; use only an already-existing approved cloud-file integration if one is present. Do not invent a new backend, silently switch such an app to local-only storage, or claim an upload succeeded when no supported file-storage integration exists. Never put raw file bytes/blobs or DataURL/base64 payloads in window.APPORA.data.save().
 - For every new business record, create a stable unique string key (for example "customer:" + crypto.randomUUID()), then await window.APPORA.data.save(recordKey, completeRecordObject) BEFORE showing a local-save success message. Do not claim cloud sync succeeded unless it is confirmed separately.
 - For every edit, await window.APPORA.data.save(existingRecordKey, updatedCompleteRecordObject) before updating the UI as locally saved. For every delete, await window.APPORA.data.remove(existingRecordKey) before removing it from the UI.
 - Show a clear Offline / Online and pending-sync status using window.APPORA.status(); offer a manual Sync button using window.APPORA.sync(). A sync error must not hide or discard locally saved records.
@@ -2907,6 +3011,7 @@ Task:
 - Do not create an unrelated new app, blank app, or simplified replacement.
 - Preserve the existing app's data model, record keys, field names, and compatibility with already-saved customer data. Do not delete or reset existing data.
 - Preserve APPORA authentication and cloud persistence integrations. Keep all existing window.APPORA.auth and window.APPORA.data calls and behavior. Use auth.signUp(email,password), auth.signIn(email,password), auth.signOut(), auth.getUser(), auth.onChange(callback), and data.list(), data.save(recordKey,recordObject), data.remove(recordKey) where needed.
+- NATIVE STORAGE SCOPE: Preserve or add the `<meta name="appora-storage-mode" content="native-private">` marker ONLY when this app's primary purpose is storing, organizing, or managing user-owned files/media/data locally. A storage-focused app uses window.APPORA.files.save(file), list(), read(name), export(name), and delete(name); Keep an Export/Download control where users need to take a stored file out of the app. Android APK storage is private to that installed app and browser preview uses separate local IndexedDB. File bytes in this mode never sync to Supabase Database or Supabase Storage; enforce the 1 GB per-file limit, show errors, and keep only non-sensitive metadata in ordinary records. Preserve an existing marker when editing a storage-focused app unless the customer explicitly changes its purpose/storage mode. Do NOT add or preserve the marker just because an ordinary business app has an occasional photo/PDF attachment; do not convert ordinary apps from their existing APPORA Cloud/subscription-entitlement behavior to local-only storage. For ordinary apps, use only an already-existing approved cloud-file integration if present; do not invent a backend or claim unsupported uploads work. Never put raw file bytes/blobs or DataURL/base64 payloads into window.APPORA.data.save().
 - Never use localStorage, sessionStorage, IndexedDB, or in-memory-only arrays as the source of truth for business records. Temporary display caches are allowed only after cloud data is loaded.
 - Do not expose secrets or change APPORA app identity.
 - CURRENCY AND PRICE DISPLAY: For any new or existing price/amount UI touched by this edit, default to Indian Rupees (INR, symbol ₹) unless the customer explicitly asks for another currency. Replace an accidental/default dollar ($) display with ₹ for India-focused apps, including price labels, totals, invoices, bills, expenses, sales, purchases, balances, and currency fields. Use Indian digit grouping (for example ₹1,25,000.00 where decimals are useful). Preserve the underlying numeric values, calculations, saved data, and any explicitly selected non-INR currency; do not perform currency conversion.
