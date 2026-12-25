@@ -68,7 +68,16 @@
       const blob = await api().read(name);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = url; link.download = name; link.textContent = 'Tap here to export the read file';
+      link.href = '#'; link.textContent = 'Tap here to export the read file';
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        if (!window.ApporaNativeExport || typeof window.ApporaNativeExport.exportFile !== 'function') {
+          show('ERROR: Android export service is unavailable in this APK.');
+          return;
+        }
+        show('Choose a folder and file name in the Android save dialog…');
+        window.ApporaNativeExport.exportFile(name);
+      });
       show('Read successful: ' + name + '\\nSize: ' + blob.size + ' bytes\\nType: ' + blob.type);
       status.appendChild(document.createElement('br')); status.appendChild(link);
       setTimeout(() => URL.revokeObjectURL(url), 60000);
