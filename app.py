@@ -1383,8 +1383,8 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
   function containsInlineFilePayload(value, seen = new Set()) {
     if (value instanceof Blob) return true;
     if (typeof value === "string") {
-      if (/^data:(image|video|audio|application)\\//i.test(value.trim())) return true;
-      const compact = value.replace(/\\s/g, "");
+      if (/^data:(image|video|audio|application)\//i.test(value.trim())) return true;
+      const compact = value.replace(/\s/g, "");
       if (compact.length >= 16384 && compact.length % 4 === 0 && /^[A-Za-z0-9+/]+=*$/.test(compact)) return true;
       return false;
     }
