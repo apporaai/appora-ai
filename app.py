@@ -1276,9 +1276,10 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
   // Durable, account-scoped local storage. Cloud sync is best-effort and never
   // blocks local CRUD. A successful save means IndexedDB committed the change.
   const DB_NAME = "appora_offline_v1";
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const RECORDS = "records";
   const OUTBOX = "outbox";
+  const FILES = "files";
   let dbPromise;
 
   function openLocalDb() {
@@ -1295,6 +1296,9 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
           }
           if (!db.objectStoreNames.contains(OUTBOX)) {
             db.createObjectStore(OUTBOX, { keyPath: "scope_key" });
+          }
+          if (!db.objectStoreNames.contains(FILES)) {
+            db.createObjectStore(FILES, { keyPath: "scope_key" });
           }
         };
         request.onsuccess = () => resolve(request.result);
@@ -1443,6 +1447,38 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
         }
       },
       onChange: (callback) => client.auth.onAuthStateChange(callback)
+    },
+    files: {
+      // File bytes are local-only. Browser preview uses IndexedDB; Android APK replaces this API with filesDir storage.
+      save: async (file) => {
+        const user = await requireUser();
+        if (!(file instanceof Blob)) throw new Error("A File or Blob is required.");
+        if (file.size < 1 || file.size > 20 * 1024 * 1024) throw new Error("File size must be between 1 byte and 20 MB.");
+        const name = String(file.name || ("upload-" + Date.now())).trim().slice(0, 120);
+        if (!name) throw new Error("A file name is required.");
+        const scopeKey = recordScope(user.id, "file:" + name);
+        const row = { scope_key: scopeKey, user_id: user.id, name, mime_type: file.type || "application/octet-stream", size: file.size, blob: file, updated_at: new Date().toISOString() };
+        await idbRequest(FILES, "readwrite", (store) => store.put(row));
+        return { name, mimeType: row.mime_type, size: row.size, localOnly: true };
+      },
+      list: async () => {
+        const user = await requireUser();
+        const prefix = config.appId + ":" + user.id + ":file:";
+        return (await getAllFrom(FILES)).filter((item) => item.scope_key.startsWith(prefix)).map((item) => ({ name: item.name, mimeType: item.mime_type, size: item.size, updatedAt: item.updated_at }));
+      },
+      read: async (name) => {
+        const user = await requireUser();
+        const scopeKey = recordScope(user.id, "file:" + String(name));
+        const item = await idbRequest(FILES, "readonly", (store) => store.get(scopeKey));
+        if (!item || !(item.blob instanceof Blob)) throw new Error("File not found.");
+        return item.blob;
+      },
+      delete: async (name) => {
+        const user = await requireUser();
+        const scopeKey = recordScope(user.id, "file:" + String(name));
+        await idbRequest(FILES, "readwrite", (store) => store.delete(scopeKey));
+        return true;
+      }
     },
     data: {
       list: async () => {
@@ -2756,7 +2792,8 @@ Mandatory APPORA login and cloud-data requirements:
 - CRITICAL: implement actual cloud persistence in every create, edit, delete, and page-load path. Merely displaying the built-in login gate is NOT sufficient.
 - On initial page load, call window.APPORA.auth.getUser(); after a successful prior sign-in, the cached session can identify the local account while offline. Then call await window.APPORA.data.list() and render the returned records.
 - Register window.APPORA.auth.onChange(async (event, session) => ...) and whenever a user signs in or the session is restored, call window.APPORA.data.list() again and refresh the visible UI. When signed out, clear in-memory business records and do not show another account's records.
-- The injected window.APPORA.data API is LOCAL-FIRST: it commits records to durable, account-scoped IndexedDB before returning success, then attempts queued cloud synchronization when online. Do not access IndexedDB directly; use only the APPORA API.
+- The injected window.APPORA.data API is LOCAL-FIRST: it commits ordinary business records to durable, account-scoped IndexedDB before returning success, then attempts queued cloud synchronization when online. Do not access IndexedDB directly; use only the APPORA API.
+- FILE UPLOAD PRIVACY: If the requested app lets users upload photos, videos, PDFs, documents, or other files, use ONLY window.APPORA.files.save(file), list(), read(name), and delete(name) for file contents. This API is local-only and never synchronizes file bytes to Supabase Database or Supabase Storage. Android APK stores files in that installed app's private internal storage; browser preview uses local IndexedDB. Never convert files to DataURL/base64 or put file bytes/blobs inside window.APPORA.data.save(). Never upload file contents to a cloud endpoint. You may save non-sensitive file metadata (name, type, size, timestamp) in ordinary records if needed. For previews use URL.createObjectURL(await window.APPORA.files.read(name)) and revoke object URLs when finished. Enforce the 20 MB per-file limit and show save errors.
 - For every new business record, create a stable unique string key (for example "customer:" + crypto.randomUUID()), then await window.APPORA.data.save(recordKey, completeRecordObject) BEFORE showing a local-save success message. Do not claim cloud sync succeeded unless it is confirmed separately.
 - For every edit, await window.APPORA.data.save(existingRecordKey, updatedCompleteRecordObject) before updating the UI as locally saved. For every delete, await window.APPORA.data.remove(existingRecordKey) before removing it from the UI.
 - Show a clear Offline / Online and pending-sync status using window.APPORA.status(); offer a manual Sync button using window.APPORA.sync(). A sync error must not hide or discard locally saved records.
