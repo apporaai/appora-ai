@@ -9,10 +9,13 @@
   let sequence = 0;
   const bridge = window.apporaNativeStorage;
 
+  // If the secure bridge is unavailable, leave the browser IndexedDB API in place.
+  if (!bridge || typeof bridge.postMessage !== "function") {
+    console.warn("APPORA native storage bridge unavailable; keeping local-only browser storage.");
+    return;
+  }
+
   function request(action, fields = {}) {
-    if (!bridge || typeof bridge.postMessage !== "function") {
-      return Promise.reject(new Error("Native private storage is available in the installed APPORA Android app."));
-    }
     const requestId = "ns-" + Date.now() + "-" + (++sequence);
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -71,6 +74,23 @@
   };
 
   window.APPORA_NATIVE_FILES = nativeApi;
-  if (window.APPORA) window.APPORA.files = nativeApi;
-  console.info("APPORA Native Storage API ready:", nativeApi.available ? "native-private" : "unavailable");
+
+  // The adapter is injected before the app's own scripts. Attach immediately if
+  // APPORA exists, or intercept its later assignment so startup list() uses native files.
+  let apporaValue = window.APPORA;
+  try {
+    Object.defineProperty(window, "APPORA", {
+      configurable: true,
+      enumerable: true,
+      get() { return apporaValue; },
+      set(value) {
+        apporaValue = value;
+        if (value && typeof value === "object") value.files = nativeApi;
+      }
+    });
+  } catch (_) {
+    if (apporaValue && typeof apporaValue === "object") apporaValue.files = nativeApi;
+  }
+  if (apporaValue && typeof apporaValue === "object") apporaValue.files = nativeApi;
+  console.info("APPORA Native Storage API ready:", "native-private");
 })();
