@@ -1,6 +1,8 @@
 package com.appora.customer;
 
 import android.app.Activity;
+import android.webkit.JavascriptInterface;
+import android.widget.Toast;
 import android.os.Bundle;
 import android.content.Intent;
 import android.net.Uri;
@@ -15,6 +17,7 @@ import android.webkit.ValueCallback;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewAssetLoader.AssetsPathHandler;
@@ -25,6 +28,8 @@ public class MainActivity extends Activity {
     private NativeStorageBridge nativeStorageBridge;
     private ValueCallback<Uri[]> fileChooserCallback;
     private static final int FILE_CHOOSER_REQUEST_CODE = 7104;
+    private static final int EXPORT_FILE_REQUEST_CODE = 7105;
+    private String pendingExportName;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,6 +74,7 @@ public class MainActivity extends Activity {
             try {
                 // Native storage is enabled only for HTML carrying the explicit opt-in marker.
                 nativeStorageBridge = new NativeStorageBridge(webView, getFilesDir());
+                webView.addJavascriptInterface(new NativeExportInterface(), "ApporaNativeExport");
             } catch (Exception error) {
                 // Fail closed: the app still opens, but native file storage is unavailable.
                 Log.e("APPORA-NativeStorage", "Secure native storage bridge unavailable", error);
@@ -99,6 +105,47 @@ public class MainActivity extends Activity {
                 : null;
             fileChooserCallback.onReceiveValue(results);
             fileChooserCallback = null;
+            return;
+        }
+        if (requestCode == EXPORT_FILE_REQUEST_CODE) {
+            final String name = pendingExportName;
+            pendingExportName = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || name == null) {
+                Toast.makeText(this, "Export cancelled.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            final Uri destination = data.getData();
+            new Thread(() -> {
+                try (OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
+                    if (output == null) throw new java.io.IOException("Could not open selected destination");
+                    nativeStorageBridge.copyTo(name, output);
+                    runOnUiThread(() -> Toast.makeText(this, "File exported successfully.", Toast.LENGTH_LONG).show());
+                } catch (Exception error) {
+                    Log.e("APPORA-Export", "Could not export private file", error);
+                    runOnUiThread(() -> Toast.makeText(this, "Export failed: " + error.getMessage(), Toast.LENGTH_LONG).show());
+                }
+            }, "appora-file-export").start();
+        }
+    }
+
+    private final class NativeExportInterface {
+        @JavascriptInterface
+        public void exportFile(String rawName) {
+            runOnUiThread(() -> {
+                try {
+                    if (nativeStorageBridge == null) throw new IllegalStateException("Native storage is unavailable");
+                    String name = rawName == null ? "" : rawName.trim();
+                    String mime = nativeStorageBridge.mimeTypeForExport(name);
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType(mime);
+                    intent.putExtra(Intent.EXTRA_TITLE, name);
+                    pendingExportName = name;
+                    startActivityForResult(intent, EXPORT_FILE_REQUEST_CODE);
+                } catch (Exception error) {
+                    Toast.makeText(MainActivity.this, "Cannot export file: " + error.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
         }
     }
 
