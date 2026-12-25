@@ -1276,10 +1276,9 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
   // Durable, account-scoped local storage. Cloud sync is best-effort and never
   // blocks local CRUD. A successful save means IndexedDB committed the change.
   const DB_NAME = "appora_offline_v1";
-  const DB_VERSION = 2;
+  const DB_VERSION = 1;
   const RECORDS = "records";
   const OUTBOX = "outbox";
-  const FILES = "files";
   let dbPromise;
 
   function openLocalDb() {
@@ -1296,9 +1295,6 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
           }
           if (!db.objectStoreNames.contains(OUTBOX)) {
             db.createObjectStore(OUTBOX, { keyPath: "scope_key" });
-          }
-          if (!db.objectStoreNames.contains(FILES)) {
-            db.createObjectStore(FILES, { keyPath: "scope_key" });
           }
         };
         request.onsuccess = () => resolve(request.result);
@@ -1324,6 +1320,45 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
       tx.onerror = () => reject(tx.error || new Error("Local storage transaction failed."));
       tx.onabort = () => reject(tx.error || new Error("Local storage transaction was aborted."));
     });
+  }
+
+  // File blobs use a separate local-only database so this feature never upgrades
+  // or changes the existing cloud-record database used by older generated apps.
+  const FILES_DB_NAME = "appora_files_v1";
+  let filesDbPromise;
+  function openFilesDb() {
+    if (!filesDbPromise) {
+      filesDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(FILES_DB_NAME, 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains("files")) {
+            request.result.createObjectStore("files", { keyPath: "scope_key" });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open local file storage."));
+      });
+    }
+    return filesDbPromise;
+  }
+  async function fileRequest(mode, operation) {
+    const db = await openFilesDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("files", mode);
+      let request;
+      try { request = operation(tx.objectStore("files")); } catch (error) { reject(error); return; }
+      let result;
+      if (request) {
+        request.onsuccess = () => { result = request.result; };
+        request.onerror = () => reject(request.error || new Error("Local file operation failed."));
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error || new Error("Local file transaction failed."));
+      tx.onabort = () => reject(tx.error || new Error("Local file transaction was aborted."));
+    });
+  }
+  async function getAllFiles() {
+    return fileRequest("readonly", (store) => store.getAll());
   }
 
   async function cachedUser() {
@@ -1458,25 +1493,25 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
         if (!name) throw new Error("A file name is required.");
         const scopeKey = recordScope(user.id, "file:" + name);
         const row = { scope_key: scopeKey, user_id: user.id, name, mime_type: file.type || "application/octet-stream", size: file.size, blob: file, updated_at: new Date().toISOString() };
-        await idbRequest(FILES, "readwrite", (store) => store.put(row));
+        await fileRequest("readwrite", (store) => store.put(row));
         return { name, mimeType: row.mime_type, size: row.size, localOnly: true };
       },
       list: async () => {
         const user = await requireUser();
         const prefix = config.appId + ":" + user.id + ":file:";
-        return (await getAllFrom(FILES)).filter((item) => item.scope_key.startsWith(prefix)).map((item) => ({ name: item.name, mimeType: item.mime_type, size: item.size, updatedAt: item.updated_at }));
+        return (await getAllFiles()).filter((item) => item.scope_key.startsWith(prefix)).map((item) => ({ name: item.name, mimeType: item.mime_type, size: item.size, updatedAt: item.updated_at }));
       },
       read: async (name) => {
         const user = await requireUser();
         const scopeKey = recordScope(user.id, "file:" + String(name));
-        const item = await idbRequest(FILES, "readonly", (store) => store.get(scopeKey));
+        const item = await fileRequest("readonly", (store) => store.get(scopeKey));
         if (!item || !(item.blob instanceof Blob)) throw new Error("File not found.");
         return item.blob;
       },
       delete: async (name) => {
         const user = await requireUser();
         const scopeKey = recordScope(user.id, "file:" + String(name));
-        await idbRequest(FILES, "readwrite", (store) => store.delete(scopeKey));
+        await fileRequest("readwrite", (store) => store.delete(scopeKey));
         return true;
       }
     },
