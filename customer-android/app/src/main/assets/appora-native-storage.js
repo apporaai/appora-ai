@@ -128,6 +128,11 @@
       if (blob.size !== info.size) throw new Error("Read file size does not match stored file size.");
       return blob;
     },
+    getPlayableUrl(name) {
+      const safeName = String(name || "").trim();
+      if (!safeName) throw new Error("A file name is required.");
+      return "https://appassets.androidplatform.net/native-private/" + encodeURIComponent(safeName);
+    },
     async export(name) { return request("export", { name: String(name) }); },
     async list() {
       const result = await request("list");
