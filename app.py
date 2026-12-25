@@ -1523,6 +1523,7 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
         const item = await fileRequest("readonly", (store) => store.get(scopeKey));
         if (!item || !(item.blob instanceof Blob)) throw new Error("File not found.");
         return item.blob;
+      },
       export: async (name) => {
         const blob = await window.APPORA.files.read(name);
         const url = URL.createObjectURL(blob);
@@ -1535,7 +1536,6 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
         return { name: String(name), exported: true };
-      },
       },
       delete: async (name) => {
         const user = await requireUser();
