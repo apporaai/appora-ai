@@ -8,6 +8,6 @@ Customer files are stored in each generated APK's private internal `filesDir/nat
 - Browser preview uses a separate local-only IndexedDB store with the same 1 GB per-file limit.
 - Actual capacity remains subject to available device/browser storage and memory.
 
-JavaScript API: `APPORA.files.save(file)`, `read(name)`, `list()`, `delete(name)`.
+JavaScript API: `APPORA.files.save(file)`, `read(name)`, `readStream(name, onChunk)` for memory-bounded reads, `list()`, `export(name)` (Android document picker / browser download), and `delete(name)`.
 
 The Android bridge remains origin-restricted to the trusted appassets origin and main frame. End-to-end testing with large files is required before deployment.
