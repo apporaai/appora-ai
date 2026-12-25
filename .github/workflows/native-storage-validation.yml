@@ -45,7 +45,7 @@ jobs:
       - name: Verify 1 GB per-file limits and chunked Android bridge
         run: |
           grep -F 'MAX_FILE_BYTES = 1024L * 1024L * 1024L' customer-android/app/src/main/java/com/appora/customer/NativeStorageBridge.java
-          grep -F 'const MAX=1024*1024*1024' customer-android/app/src/main/assets/appora-native-storage.js
+          grep -E 'const MAX[[:space:]]*=[[:space:]]*1024[[:space:]]*\*[[:space:]]*1024[[:space:]]*\*[[:space:]]*1024' customer-android/app/src/main/assets/appora-native-storage.js
           grep -F 'file.size > 1024 * 1024 * 1024' app.py
           grep -F 'case "saveChunk"' customer-android/app/src/main/java/com/appora/customer/NativeStorageBridge.java
 
