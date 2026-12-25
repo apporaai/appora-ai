@@ -1379,6 +1379,21 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
     return config.appId + ":" + userId + ":" + String(recordKey);
   }
 
+  // Defense in depth: reject file payloads before they can enter cloud-synced records.
+  function containsInlineFilePayload(value, seen = new Set()) {
+    if (value instanceof Blob) return true;
+    if (typeof value === "string") {
+      if (/^data:(image|video|audio|application)\\//i.test(value.trim())) return true;
+      const compact = value.replace(/\\s/g, "");
+      if (compact.length >= 16384 && compact.length % 4 === 0 && /^[A-Za-z0-9+/]+=*$/.test(compact)) return true;
+      return false;
+    }
+    if (!value || typeof value !== "object" || seen.has(value)) return false;
+    seen.add(value);
+    if (Array.isArray(value)) return value.some((item) => containsInlineFilePayload(item, seen));
+    return Object.values(value).some((item) => containsInlineFilePayload(item, seen));
+  }
+
   async function getAllFrom(storeName) {
     return idbRequest(storeName, "readonly", (store) => store.getAll());
   }
@@ -1539,6 +1554,9 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
         const user = await requireUser();
         if (recordKey === undefined || recordKey === null || String(recordKey) === "") {
           throw new Error("A record key is required.");
+        }
+        if (containsInlineFilePayload(recordData)) {
+          throw new Error("File content is local-only. Use window.APPORA.files.save(file); do not save file bytes in business records.");
         }
         const key = String(recordKey);
         const scopeKey = recordScope(user.id, key);
