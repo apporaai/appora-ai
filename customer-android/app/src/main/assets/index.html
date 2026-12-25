@@ -36,6 +36,12 @@
     <div id="fileList"></div>
   </section>
   <section>
+    <h3>3. Video playback and seek</h3>
+    <p class="muted">After saving a video, use this player to verify native streaming and seeking.</p>
+    <button id="playVideo">Play saved video</button>
+    <video id="videoPlayer" controls playsinline preload="metadata" style="display:block;width:100%;max-height:360px;margin-top:12px;background:#101828"></video>
+  </section>
+  <section>
     <h3>Status</h3>
     <div id="status">Starting Native Storage test…</div>
   </section>
@@ -57,6 +63,11 @@
     if (!file) throw new Error('Choose a file first.');
     const result = await api().save(file);
     nameInput.value = result.name;
+    if (String(file.type || '').startsWith('video/')) {
+      const player = document.getElementById('videoPlayer');
+      player.src = api().getPlayableUrl(result.name);
+      player.load();
+    }
     await refreshList();
     return {message:'File saved in app-private storage.', ...result};
   }));
@@ -81,6 +92,15 @@
       status.appendChild(document.createElement('br')); status.appendChild(link);
     } catch (e) { show('ERROR: ' + (e && e.message ? e.message : e)); }
   });
+  document.getElementById('playVideo').addEventListener('click', () => run(async () => {
+    if (!api() || !api().available) throw new Error('Native bridge is not available in this APK.');
+    const name = nameInput.value.trim();
+    if (!name) throw new Error('Enter the exact saved video file name.');
+    const player = document.getElementById('videoPlayer');
+    player.src = api().getPlayableUrl(name);
+    player.load();
+    return 'Native video stream URL attached. Press Play; use the timeline to test seeking.';
+  }));
   document.getElementById('delete').addEventListener('click', () => run(async () => {
     if (!api() || !api().available) throw new Error('Native bridge is not available in this APK.');
     const name = nameInput.value.trim();
@@ -96,11 +116,21 @@
     return files;
   }
   document.getElementById('list').addEventListener('click', () => run(refreshList));
+  // The Android bridge becomes available asynchronously after the page starts.
+  // Refresh automatically when the adapter announces readiness, including after app relaunch.
+  window.addEventListener('appora:native-storage-ready', () => {
+    show('Native private storage bridge ready. Checking saved files…');
+    run(refreshList);
+  });
+  window.addEventListener('appora:native-storage-error', (event) => {
+    const detail = event && event.detail ? event.detail : 'Unknown bridge initialization error';
+    show('Native Storage initialization error: ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)));
+  });
   if (api() && api().available) {
-    show('Native private storage bridge detected. Ready for testing.');
+    show('Native private storage bridge detected. Checking saved files…');
     run(refreshList);
   } else {
-    show('Native bridge not detected. Check Android WebView compatibility and bridge initialization.');
+    show('Waiting for Native Storage bridge… Saved files will be checked automatically when it is ready.');
   }
 })();
 </script>
