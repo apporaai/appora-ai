@@ -52,6 +52,31 @@ jobs:
           mkdir -p customer-android/app/src/main/assets
           curl --fail-with-body --silent --show-error "$HTML_URL" -o customer-android/app/src/main/assets/index.html
           test -s customer-android/app/src/main/assets/index.html
+      - name: Inject Native Storage adapter for opted-in apps
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          path = Path("customer-android/app/src/main/assets/index.html")
+          html = path.read_text(encoding="utf-8")
+          marker = '<meta name="appora-storage-mode" content="native-private">'
+          script = '<script src="https://appassets.androidplatform.net/assets/appora-native-storage.js"></script>'
+          if marker in html:
+              if not re.search(r'<head(?:\\s[^>]*)?>', html, flags=re.IGNORECASE):
+                  raise SystemExit("Native Storage marker exists but the HTML has no head element.")
+              if script not in html:
+                  html, count = re.subn(r'(<head(?:\\s[^>]*)?>)', r'\\1' + script, html, count=1, flags=re.IGNORECASE)
+                  if count != 1:
+                      raise SystemExit("Could not inject Native Storage adapter.")
+              if script not in html:
+                  raise SystemExit("Native Storage adapter injection did not persist.")
+              print("Native Storage adapter injected for explicitly opted-in app.")
+          else:
+              print("Native Storage not requested by this app; no adapter injected.")
+          path.write_text(html, encoding="utf-8")
+          PY
       - name: Download optional customer logo
         env:
           ICON_URL: ${{ steps.claim.outputs.icon_url }}
