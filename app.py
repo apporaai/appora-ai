@@ -1327,6 +1327,7 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
   const FILES_DB_NAME = "appora_files_v1";
   let filesDbPromise;
   function openFilesDb() {
+    if (!("indexedDB" in window)) return Promise.reject(new Error("This browser does not support local file storage."));
     if (!filesDbPromise) {
       filesDbPromise = new Promise((resolve, reject) => {
         const request = indexedDB.open(FILES_DB_NAME, 1);
