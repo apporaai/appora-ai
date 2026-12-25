@@ -1504,7 +1504,7 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
       save: async (file) => {
         const user = await requireUser();
         if (!(file instanceof Blob)) throw new Error("A File or Blob is required.");
-        if (file.size < 1 || file.size > 20 * 1024 * 1024) throw new Error("File size must be between 1 byte and 20 MB.");
+        if (file.size < 1 || file.size > 1024 * 1024 * 1024) throw new Error("File size must be between 1 byte and 1 GB.");
         const name = String(file.name || ("upload-" + Date.now())).trim().slice(0, 120);
         if (!name) throw new Error("A file name is required.");
         const scopeKey = recordScope(user.id, "file:" + name);
