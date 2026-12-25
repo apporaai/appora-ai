@@ -64,10 +64,10 @@ jobs:
           marker = '<meta name="appora-storage-mode" content="native-private">'
           script = '<script src="https://appassets.androidplatform.net/assets/appora-native-storage.js"></script>'
           if marker in html:
-              if not re.search(r'<head(?:\\s[^>]*)?>', html, flags=re.IGNORECASE):
+              if not re.search(r'<head(?:\s[^>]*)?>', html, flags=re.IGNORECASE):
                   raise SystemExit("Native Storage marker exists but the HTML has no head element.")
               if script not in html:
-                  html, count = re.subn(r'(<head(?:\\s[^>]*)?>)', r'\\1' + script, html, count=1, flags=re.IGNORECASE)
+                  html, count = re.subn(r'(<head(?:\s[^>]*)?>)', r'\1' + script, html, count=1, flags=re.IGNORECASE)
                   if count != 1:
                       raise SystemExit("Could not inject Native Storage adapter.")
               if script not in html:
