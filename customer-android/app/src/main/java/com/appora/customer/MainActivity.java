@@ -2,12 +2,15 @@ package com.appora.customer;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.Intent;
+import android.net.Uri;
 import android.util.Log;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.ValueCallback;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -20,6 +23,8 @@ public class MainActivity extends Activity {
     private WebView webView;
     private WebViewAssetLoader assetLoader;
     private NativeStorageBridge nativeStorageBridge;
+    private ValueCallback<Uri[]> fileChooserCallback;
+    private static final int FILE_CHOOSER_REQUEST_CODE = 7104;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,7 +40,30 @@ public class MainActivity extends Activity {
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setDatabaseEnabled(true);
         webView.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(
+                WebView view,
+                ValueCallback<Uri[]> callback,
+                FileChooserParams params
+            ) {
+                if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
+                fileChooserCallback = callback;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(intent, FILE_CHOOSER_REQUEST_CODE);
+                    return true;
+                } catch (Exception error) {
+                    Log.e("APPORA-FileChooser", "Could not open Android document picker", error);
+                    fileChooserCallback.onReceiveValue(null);
+                    fileChooserCallback = null;
+                    return false;
+                }
+            }
+        });
 
         if (isNativeStorageEnabled()) {
             try {
@@ -62,6 +90,18 @@ public class MainActivity extends Activity {
     }
 
 
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FILE_CHOOSER_REQUEST_CODE && fileChooserCallback != null) {
+            Uri[] results = resultCode == RESULT_OK
+                ? WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                : null;
+            fileChooserCallback.onReceiveValue(results);
+            fileChooserCallback = null;
+        }
+    }
+
     private boolean isNativeStorageEnabled() {
         final String marker = "<meta name=\"appora-storage-mode\" content=\"native-private\">";
         try (InputStream input = getAssets().open("index.html");
@@ -87,6 +127,10 @@ public class MainActivity extends Activity {
         if (nativeStorageBridge != null) {
             nativeStorageBridge.close();
             nativeStorageBridge = null;
+        }
+        if (fileChooserCallback != null) {
+            fileChooserCallback.onReceiveValue(null);
+            fileChooserCallback = null;
         }
         if (webView != null) {
             webView.stopLoading();
