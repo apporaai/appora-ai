@@ -1648,21 +1648,33 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
     gate.id = "appora-auth-gate";
     gate.innerHTML = `
       <style>
-        #appora-auth-gate{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(7,15,32,.97);font-family:Arial,sans-serif;box-sizing:border-box}
+        #appora-auth-gate{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,13,29,.96);font-family:Inter,Arial,sans-serif;box-sizing:border-box;overflow-y:auto}
         #appora-auth-gate *{box-sizing:border-box}
-        #appora-auth-gate .appora-auth-card{width:min(100%,420px);padding:26px;border-radius:18px;background:#fff;color:#172033;box-shadow:0 20px 60px rgba(0,0,0,.35)}
-        #appora-auth-gate h2{margin:0 0 8px;font-size:25px}
-        #appora-auth-gate p{margin:0 0 18px;color:#5b6475}
-        #appora-auth-gate label{display:block;margin:12px 0 5px;font-weight:600;font-size:14px}
-        #appora-auth-gate input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px}
-        #appora-auth-gate button{width:100%;margin-top:12px;padding:12px;border:0;border-radius:9px;background:#2563eb;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+        #appora-auth-gate .appora-auth-card{width:min(100%,390px);max-height:calc(100dvh - 32px);overflow-y:auto;padding:clamp(20px,5vw,28px);border:1px solid rgba(255,255,255,.55);border-radius:22px;background:#fff;color:#172033;box-shadow:0 24px 70px rgba(0,0,0,.38)}
+        #appora-auth-gate .appora-auth-brand{width:42px;height:42px;margin:0 auto 12px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#2563eb,#0f766e);color:#fff;font-size:20px;font-weight:800}
+        #appora-auth-gate h2{margin:0 0 7px;text-align:center;font-size:clamp(21px,5vw,25px);line-height:1.2;font-weight:800;letter-spacing:-.5px}
+        #appora-auth-gate p{margin:0 0 18px;text-align:center;color:#647084;font-size:14px;line-height:1.45}
+        #appora-auth-gate .appora-auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:0 0 16px;padding:4px;border-radius:12px;background:#eef2f7}
+        #appora-auth-gate .appora-auth-tabs button{margin:0;padding:10px;border-radius:9px;background:transparent;color:#526075;font-size:14px}
+        #appora-auth-gate .appora-auth-tabs button.active{background:#fff;color:#1d4ed8;box-shadow:0 1px 5px rgba(15,23,42,.12)}
+        #appora-auth-gate label{display:block;margin:11px 0 5px;font-weight:650;font-size:13px;color:#334155}
+        #appora-auth-gate input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #d5dce6;border-radius:10px;background:#fff;font-size:16px;outline:none}
+        #appora-auth-gate input:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+        #appora-auth-gate button{width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
         #appora-auth-gate .appora-auth-secondary{background:#0f766e}
-        #appora-auth-gate #appora-auth-status{min-height:22px;margin-top:12px;color:#b45309;font-size:14px}
+        #appora-auth-gate .appora-auth-link{margin-top:9px;padding:7px;background:transparent;color:#2563eb;font-size:13px;font-weight:650}
+        #appora-auth-gate #appora-auth-status{min-height:18px;margin-top:10px;color:#a16207;font-size:13px;line-height:1.4;text-align:center}
         #appora-logout{position:fixed;right:14px;top:14px;z-index:2147483646;border:0;border-radius:999px;padding:10px 14px;background:#172033;color:#fff;font-weight:700;cursor:pointer;display:none}
+        @media(max-height:620px){#appora-auth-gate .appora-auth-card{padding:16px}#appora-auth-gate .appora-auth-brand{width:34px;height:34px;margin-bottom:8px}#appora-auth-gate p{margin-bottom:12px}#appora-auth-gate label{margin-top:8px}}
       </style>
       <div class="appora-auth-card">
+        <div class="appora-auth-brand" aria-hidden="true">A</div>
         <h2>Login to Your App</h2>
         <p>Your business data is private to your account.</p>
+        <div class="appora-auth-tabs" role="tablist" aria-label="Account access">
+          <button id="appora-login-tab" class="active" type="button" role="tab" aria-selected="true">Sign In</button>
+          <button id="appora-signup-tab" type="button" role="tab" aria-selected="false">Create Account</button>
+        </div>
         <form id="appora-login-form">
           <label for="appora-login-email">Email</label>
           <input id="appora-login-email" type="email" autocomplete="email" required>
@@ -1670,7 +1682,8 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
           <input id="appora-login-password" type="password" autocomplete="current-password" required>
           <button type="submit">Login</button>
         </form>
-        <button id="appora-forgot-toggle" type="button" class="appora-auth-secondary">Forgot Password?</button>
+        <button id="appora-forgot-toggle" type="button" class="appora-auth-link">Forgot password?</button>
+        <button id="appora-back-to-login" type="button" class="appora-auth-link" style="display:none">Back to sign in</button>
         <form id="appora-reset-form" style="display:none">
           <label for="appora-reset-email">Account Email</label>
           <input id="appora-reset-email" type="email" autocomplete="email" required>
@@ -1683,8 +1696,7 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
           <input id="appora-confirm-password" type="password" minlength="8" autocomplete="new-password" required>
           <button type="submit">Update Password</button>
         </form>
-        <div style="margin-top:20px;font-weight:700">New user? Create an account</div>
-        <form id="appora-signup-form">
+        <form id="appora-signup-form" style="display:none">
           <label for="appora-signup-email">Email</label>
           <input id="appora-signup-email" type="email" autocomplete="email" required>
           <label for="appora-signup-password">Create password</label>
@@ -1708,17 +1720,39 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
     document.body.appendChild(logout);
 
     const status = gate.querySelector("#appora-auth-status");
+    const loginForm = gate.querySelector("#appora-login-form");
+    const signupForm = gate.querySelector("#appora-signup-form");
+    const resetForm = gate.querySelector("#appora-reset-form");
+    const updatePasswordForm = gate.querySelector("#appora-update-password-form");
+    const tabs = gate.querySelector(".appora-auth-tabs");
+    const forgotButton = gate.querySelector("#appora-forgot-toggle");
+    const backButton = gate.querySelector("#appora-back-to-login");
+    const setAuthView = (view) => {
+      loginForm.style.display = view === "login" ? "block" : "none";
+      signupForm.style.display = view === "signup" ? "block" : "none";
+      resetForm.style.display = view === "forgot" ? "block" : "none";
+      updatePasswordForm.style.display = view === "update" ? "block" : "none";
+      tabs.style.display = view === "forgot" || view === "update" ? "none" : "grid";
+      forgotButton.style.display = view === "login" ? "block" : "none";
+      backButton.style.display = view === "forgot" ? "block" : "none";
+      gate.querySelector("#appora-login-tab").classList.toggle("active", view === "login");
+      gate.querySelector("#appora-signup-tab").classList.toggle("active", view === "signup");
+      gate.querySelector("#appora-login-tab").setAttribute("aria-selected", String(view === "login"));
+      gate.querySelector("#appora-signup-tab").setAttribute("aria-selected", String(view === "signup"));
+    };
+    gate.querySelector("#appora-login-tab").addEventListener("click", () => { setAuthView("login"); status.textContent = ""; });
+    gate.querySelector("#appora-signup-tab").addEventListener("click", () => { setAuthView("signup"); status.textContent = ""; });
+    backButton.addEventListener("click", () => { setAuthView("login"); status.textContent = ""; });
+    setAuthView("login");
     const setSignedIn = (signedIn) => {
       gate.style.display = signedIn ? "none" : "flex";
       logout.style.display = signedIn ? "block" : "none";
     };
 
     gate.querySelector("#appora-forgot-toggle").addEventListener("click", () => {
-      const resetForm = gate.querySelector("#appora-reset-form");
-      resetForm.style.display = resetForm.style.display === "none" ? "block" : "none";
-      gate.querySelector("#appora-update-password-form").style.display = "none";
       const loginEmail = gate.querySelector("#appora-login-email").value.trim();
       if (loginEmail) gate.querySelector("#appora-reset-email").value = loginEmail;
+      setAuthView("forgot");
       status.textContent = "Enter the email used for this account.";
     });
 
@@ -1755,10 +1789,7 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
           status.textContent = result.error.message;
         } else {
           status.textContent = "Password updated successfully. You can now continue using the app.";
-          gate.querySelector("#appora-update-password-form").style.display = "none";
-          gate.querySelector("#appora-login-form").style.display = "block";
-          gate.querySelector("#appora-signup-form").style.display = "block";
-          gate.querySelector("#appora-forgot-toggle").style.display = "block";
+          setAuthView("login");
         }
       } catch (error) {
         status.textContent = error.message || "Password update failed. Please try again.";
@@ -1806,11 +1837,7 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
       if (event === "PASSWORD_RECOVERY" && session) {
         gate.style.display = "flex";
         logout.style.display = "none";
-        gate.querySelector("#appora-login-form").style.display = "none";
-        gate.querySelector("#appora-signup-form").style.display = "none";
-        gate.querySelector("#appora-forgot-toggle").style.display = "none";
-        gate.querySelector("#appora-reset-form").style.display = "none";
-        gate.querySelector("#appora-update-password-form").style.display = "block";
+        setAuthView("update");
         status.textContent = "Choose a new password for your account.";
         return;
       }
