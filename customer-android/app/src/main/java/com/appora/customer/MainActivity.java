@@ -74,6 +74,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (nativeStorageBridge != null) {
+            nativeStorageBridge.close();
+            nativeStorageBridge = null;
+        }
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();
