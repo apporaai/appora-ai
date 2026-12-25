@@ -12,7 +12,6 @@ import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewAssetLoader.AssetsPathHandler;
 
 public class MainActivity extends Activity {
-    private static final String APP_ASSET_ORIGIN = "https://appassets.androidplatform.net";
     private WebView webView;
     private WebViewAssetLoader assetLoader;
     private NativeStorageBridge nativeStorageBridge;
@@ -46,21 +45,10 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return assetLoader.shouldInterceptRequest(request.getUrl());
             }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                if ((APP_ASSET_ORIGIN + "/assets/index.html").equals(url)) {
-                    String loader = "(function(){var s=document.createElement('script');" +
-                        "s.src='" + APP_ASSET_ORIGIN + "/assets/appora-native-storage.js';" +
-                        "s.async=false;document.head.appendChild(s);})();";
-                    view.evaluateJavascript(loader, null);
-                }
-            }
         });
 
         if (savedInstanceState == null) {
-            webView.loadUrl(APP_ASSET_ORIGIN + "/assets/index.html");
+            webView.loadUrl("https://appassets.androidplatform.net/assets/index.html");
         } else {
             webView.restoreState(savedInstanceState);
         }
