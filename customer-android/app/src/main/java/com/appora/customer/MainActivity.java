@@ -1,7 +1,6 @@
 package com.appora.customer;
 
 import android.app.Activity;
-import android.webkit.JavascriptInterface;
 import android.widget.Toast;
 import android.os.Bundle;
 import android.content.Intent;
@@ -73,8 +72,7 @@ public class MainActivity extends Activity {
         if (isNativeStorageEnabled()) {
             try {
                 // Native storage is enabled only for HTML carrying the explicit opt-in marker.
-                nativeStorageBridge = new NativeStorageBridge(webView, getFilesDir());
-                webView.addJavascriptInterface(new NativeExportInterface(), "ApporaNativeExport");
+                nativeStorageBridge = new NativeStorageBridge(webView, getFilesDir(), (name, mime) -> launchExportPicker(name, mime));
             } catch (Exception error) {
                 // Fail closed: the app still opens, but native file storage is unavailable.
                 Log.e("APPORA-NativeStorage", "Secure native storage bridge unavailable", error);
@@ -128,24 +126,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    private final class NativeExportInterface {
-        @JavascriptInterface
-        public void exportFile(String rawName) {
-            runOnUiThread(() -> {
-                try {
-                    if (nativeStorageBridge == null) throw new IllegalStateException("Native storage is unavailable");
-                    String name = rawName == null ? "" : rawName.trim();
-                    String mime = nativeStorageBridge.mimeTypeForExport(name);
-                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType(mime);
-                    intent.putExtra(Intent.EXTRA_TITLE, name);
-                    pendingExportName = name;
-                    startActivityForResult(intent, EXPORT_FILE_REQUEST_CODE);
-                } catch (Exception error) {
-                    Toast.makeText(MainActivity.this, "Cannot export file: " + error.getMessage(), Toast.LENGTH_LONG).show();
-                }
-            });
+    private void launchExportPicker(String name, String mime) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType(mime);
+            intent.putExtra(Intent.EXTRA_TITLE, name);
+            pendingExportName = name;
+            startActivityForResult(intent, EXPORT_FILE_REQUEST_CODE);
+        } catch (Exception error) {
+            Toast.makeText(this, "Cannot export file: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
