@@ -44,10 +44,13 @@ final class NativeStorageBridge {
     }
     private static final Pattern SAFE_NAME = Pattern.compile("[^A-Za-z0-9._ -]");
 
+    interface ExportListener { void onExportRequested(String name, String mimeType); }
+    private final ExportListener exportListener;
     private final File storageDir;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
 
-    NativeStorageBridge(@NonNull WebView webView, @NonNull File filesDir) throws IOException {
+    NativeStorageBridge(@NonNull WebView webView, @NonNull File filesDir, @NonNull ExportListener exportListener) throws IOException {
+        this.exportListener = exportListener;
         storageDir = new File(filesDir, "native-private");
         if (!storageDir.exists() && !storageDir.mkdirs()) {
             throw new IOException("Could not create private storage directory");
@@ -74,6 +77,21 @@ final class NativeStorageBridge {
                     try {
                         request = new JSONObject(raw == null ? "{}" : raw);
                         requestId = request.optString("requestId", null);
+                        if ("export".equals(request.optString("action", ""))) {
+                            String name = safeName(request.optString("name", ""));
+                            String mime = mimeTypeForExport(name);
+                            final String exportName = name;
+                            final String exportMime = mime;
+                            view.post(() -> exportListener.onExportRequested(exportName, exportMime));
+                            JSONObject accepted = new JSONObject();
+                            accepted.put("accepted", true);
+                            JSONObject response = new JSONObject();
+                            response.put("requestId", requestId);
+                            response.put("ok", true);
+                            response.put("result", accepted);
+                            view.post(() -> replyProxy.postMessage(response.toString()));
+                            return;
+                        }
                         JSONObject result = handle(request);
                         JSONObject response = new JSONObject();
                         response.put("requestId", requestId);
@@ -317,8 +335,16 @@ final class NativeStorageBridge {
     }
 
     void close() {
-        for (Upload u : uploads.values()) { try { u.stream.close(); } catch (IOException ignored) {} u.temp.delete(); }
-        uploads.clear(); io.shutdown();
+        // Queue cleanup behind all accepted I/O so the uploads map and streams are never
+        // modified concurrently with an in-flight save request.
+        io.execute(() -> {
+            for (Upload u : uploads.values()) {
+                try { u.stream.close(); } catch (IOException ignored) {}
+                u.temp.delete();
+            }
+            uploads.clear();
+        });
+        io.shutdown();
     }
 
     private JSONObject readMetadata(String name) throws Exception {
