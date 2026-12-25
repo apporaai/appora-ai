@@ -17,6 +17,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,7 +34,13 @@ final class NativeStorageBridge {
     private static final String TAG = "APPORA-NativeStorage";
     private static final String JS_OBJECT = "apporaNativeStorage";
     private static final String ALLOWED_ORIGIN = "https://appassets.androidplatform.net";
-    private static final long MAX_FILE_BYTES = 20L * 1024L * 1024L;
+    private static final long MAX_FILE_BYTES = 1024L * 1024L * 1024L;
+    private static final int MAX_CHUNK_BYTES = 256 * 1024;
+    private final Map<String, Upload> uploads = new HashMap<>();
+    private static final class Upload {
+        final String name, mime; final long expected; final File temp; final RandomAccessFile stream; long written = 0;
+        Upload(String name, String mime, long expected, File temp) throws IOException { this.name=name; this.mime=mime; this.expected=expected; this.temp=temp; this.stream=new RandomAccessFile(temp,"rw"); }
+    }
     private static final Pattern SAFE_NAME = Pattern.compile("[^A-Za-z0-9._ -]");
 
     private final File storageDir;
@@ -89,88 +99,56 @@ final class NativeStorageBridge {
     private JSONObject handle(JSONObject request) throws Exception {
         String action = request.optString("action", "");
         switch (action) {
-            case "save": return save(request);
-            case "read": return read(request);
+            case "saveStart": return saveStart(request);
+            case "saveChunk": return saveChunk(request);
+            case "saveFinish": return saveFinish(request);
+            case "saveAbort": return saveAbort(request);
+            case "readInfo": return readInfo(request);
+            case "readChunk": return readChunk(request);
             case "list": return list();
             case "delete": return delete(request);
             default: throw new IllegalArgumentException("Unsupported storage operation");
         }
     }
 
-    private JSONObject save(JSONObject request) throws Exception {
-        String name = safeName(request.optString("name", ""));
-        String mime = request.optString("mimeType", "application/octet-stream");
-        String encoded = request.optString("data", "");
-        if (encoded.isEmpty()) throw new IllegalArgumentException("File data is empty");
-        if (encoded.length() > ((MAX_FILE_BYTES + 2) / 3) * 4 + 16) {
-            throw new IllegalArgumentException("File exceeds the 20 MB limit");
-        }
-        byte[] bytes;
-        try { bytes = Base64.decode(encoded, Base64.DEFAULT); }
-        catch (IllegalArgumentException e) { throw new IllegalArgumentException("Invalid file data"); }
-        if (bytes.length == 0 || bytes.length > MAX_FILE_BYTES) {
-            throw new IllegalArgumentException("File must be between 1 byte and 20 MB");
-        }
-
-        File target = dataFile(name);
-        File temp = new File(storageDir, target.getName() + ".tmp");
-        try (FileOutputStream stream = new FileOutputStream(temp)) {
-            stream.write(bytes);
-            stream.flush();
-            stream.getFD().sync();
-        }
-        File backup = new File(storageDir, target.getName() + ".bak");
-        if (backup.exists() && !backup.delete()) {
-            temp.delete();
-            throw new IOException("Could not prepare safe file replacement");
-        }
-        boolean hadPrevious = target.exists();
-        if (hadPrevious && !target.renameTo(backup)) {
-            temp.delete();
-            throw new IOException("Could not preserve the previous file");
-        }
-        if (!temp.renameTo(target)) {
-            if (hadPrevious) backup.renameTo(target);
-            temp.delete();
-            throw new IOException("Could not commit file safely");
-        }
-        if (backup.exists()) backup.delete();
-
-        JSONObject metadata = new JSONObject();
-        metadata.put("name", name);
-        metadata.put("mimeType", mime);
-        metadata.put("size", bytes.length);
-        metadata.put("updatedAt", System.currentTimeMillis());
-        writeMetadata(name, metadata);
-
-        JSONObject result = new JSONObject();
-        result.put("name", name);
-        result.put("mimeType", mime);
-        result.put("size", bytes.length);
-        return result;
+    private JSONObject saveStart(JSONObject r) throws Exception {
+        String name=safeName(r.optString("name","")), mime=r.optString("mimeType","application/octet-stream");
+        long size=r.optLong("size",-1); if(size<1||size>MAX_FILE_BYTES) throw new IllegalArgumentException("File must be between 1 byte and 1 GB");
+        String id=UUID.randomUUID().toString(); File temp=new File(storageDir,".upload-"+id+".tmp");
+        uploads.put(id,new Upload(name,mime,size,temp)); JSONObject o=new JSONObject(); o.put("uploadId",id); o.put("chunkBytes",MAX_CHUNK_BYTES); return o;
     }
-
-    private JSONObject read(JSONObject request) throws Exception {
-        String name = safeName(request.optString("name", ""));
-        File file = dataFile(name);
-        if (!file.isFile()) throw new IOException("File not found");
-        if (file.length() > MAX_FILE_BYTES) throw new IOException("Stored file exceeds the supported size");
-        byte[] bytes = new byte[(int) file.length()];
-        try (FileInputStream stream = new FileInputStream(file)) {
-            int offset = 0;
-            while (offset < bytes.length) {
-                int count = stream.read(bytes, offset, bytes.length - offset);
-                if (count <= 0) throw new IOException("File read was incomplete");
-                offset += count;
-            }
-        }
-        JSONObject metadata = readMetadata(name);
-        JSONObject result = new JSONObject();
-        result.put("name", name);
-        result.put("mimeType", metadata.optString("mimeType", "application/octet-stream"));
-        result.put("size", bytes.length);
-        result.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP));
-        return result;
+    private JSONObject saveChunk(JSONObject r) throws Exception {
+        Upload u=uploads.get(r.optString("uploadId","")); if(u==null) throw new IllegalArgumentException("Upload session not found");
+        long offset=r.optLong("offset",-1); byte[] b;
+        try { b=Base64.decode(r.optString("data",""),Base64.DEFAULT); } catch(IllegalArgumentException e){ throw new IllegalArgumentException("Invalid chunk data"); }
+        if(offset!=u.written||b.length<1||b.length>MAX_CHUNK_BYTES||u.written+b.length>u.expected) throw new IllegalArgumentException("Invalid file chunk or offset");
+        u.stream.seek(offset); u.stream.write(b); u.written+=b.length; JSONObject o=new JSONObject(); o.put("written",u.written); return o;
+    }
+    private JSONObject saveFinish(JSONObject r) throws Exception {
+        String id=r.optString("uploadId",""); Upload u=uploads.get(id); if(u==null) throw new IllegalArgumentException("Upload session not found");
+        if(u.written!=u.expected) throw new IOException("Upload is incomplete");
+        u.stream.getFD().sync(); u.stream.close(); File target=dataFile(u.name), backup=new File(storageDir,target.getName()+".bak");
+        if(backup.exists()&&!backup.delete()) throw new IOException("Could not prepare safe replacement");
+        boolean had=target.exists(); if(had&&!target.renameTo(backup)) throw new IOException("Could not preserve previous file");
+        if(!u.temp.renameTo(target)){ if(had) backup.renameTo(target); throw new IOException("Could not commit file safely"); }
+        if(backup.exists()) backup.delete();
+        JSONObject m=new JSONObject(); m.put("name",u.name); m.put("mimeType",u.mime); m.put("size",u.expected); m.put("updatedAt",System.currentTimeMillis()); writeMetadata(u.name,m);
+        uploads.remove(id); JSONObject o=new JSONObject(); o.put("name",u.name); o.put("mimeType",u.mime); o.put("size",u.expected); return o;
+    }
+    private JSONObject saveAbort(JSONObject r) throws Exception {
+        Upload u=uploads.remove(r.optString("uploadId","")); if(u!=null){try{u.stream.close();}finally{u.temp.delete();}}
+        JSONObject o=new JSONObject(); o.put("aborted",u!=null); return o;
+    }
+    private JSONObject readInfo(JSONObject r) throws Exception {
+        String name=safeName(r.optString("name","")); File f=dataFile(name); if(!f.isFile()) throw new IOException("File not found");
+        if(f.length()>MAX_FILE_BYTES) throw new IOException("Stored file exceeds 1 GB"); JSONObject m=readMetadata(name);
+        JSONObject o=new JSONObject(); o.put("name",name); o.put("mimeType",m.optString("mimeType","application/octet-stream")); o.put("size",f.length()); o.put("chunkBytes",MAX_CHUNK_BYTES); return o;
+    }
+    private JSONObject readChunk(JSONObject r) throws Exception {
+        String name=safeName(r.optString("name","")); long offset=r.optLong("offset",-1); int length=r.optInt("length",0); File f=dataFile(name);
+        if(!f.isFile()||offset<0||length<1||length>MAX_CHUNK_BYTES||offset>=f.length()||offset+length>f.length()) throw new IllegalArgumentException("Invalid file read range");
+        byte[] b=new byte[length]; try(RandomAccessFile in=new RandomAccessFile(f,"r")){in.seek(offset);in.readFully(b);}
+        JSONObject o=new JSONObject(); o.put("data",Base64.encodeToString(b,Base64.NO_WRAP)); return o;
     }
 
     private JSONObject list() throws Exception {
@@ -253,7 +231,8 @@ final class NativeStorageBridge {
     }
 
     void close() {
-        io.shutdown();
+        for (Upload u : uploads.values()) { try { u.stream.close(); } catch (IOException ignored) {} u.temp.delete(); }
+        uploads.clear(); io.shutdown();
     }
 
     private JSONObject readMetadata(String name) throws Exception {
