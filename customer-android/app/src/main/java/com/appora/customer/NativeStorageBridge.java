@@ -125,15 +125,80 @@ final class NativeStorageBridge {
         u.stream.seek(offset); u.stream.write(b); u.written+=b.length; JSONObject o=new JSONObject(); o.put("written",u.written); return o;
     }
     private JSONObject saveFinish(JSONObject r) throws Exception {
-        String id=r.optString("uploadId",""); Upload u=uploads.get(id); if(u==null) throw new IllegalArgumentException("Upload session not found");
-        if(u.written!=u.expected) throw new IOException("Upload is incomplete");
-        u.stream.getFD().sync(); u.stream.close(); File target=dataFile(u.name), backup=new File(storageDir,target.getName()+".bak");
-        if(backup.exists()&&!backup.delete()) throw new IOException("Could not prepare safe replacement");
-        boolean had=target.exists(); if(had&&!target.renameTo(backup)) throw new IOException("Could not preserve previous file");
-        if(!u.temp.renameTo(target)){ if(had) backup.renameTo(target); throw new IOException("Could not commit file safely"); }
-        if(backup.exists()) backup.delete();
-        JSONObject m=new JSONObject(); m.put("name",u.name); m.put("mimeType",u.mime); m.put("size",u.expected); m.put("updatedAt",System.currentTimeMillis()); writeMetadata(u.name,m);
-        uploads.remove(id); JSONObject o=new JSONObject(); o.put("name",u.name); o.put("mimeType",u.mime); o.put("size",u.expected); return o;
+        String id = r.optString("uploadId", "");
+        Upload u = uploads.get(id);
+        if (u == null) throw new IllegalArgumentException("Upload session not found");
+        if (u.written != u.expected) throw new IOException("Upload is incomplete");
+
+        u.stream.getFD().sync();
+        u.stream.close();
+        uploads.remove(id);
+
+        File target = dataFile(u.name);
+        File metaTarget = metadataFile(u.name);
+        String transactionId = UUID.randomUUID().toString();
+        File dataBackup = new File(storageDir, target.getName() + ".bak-" + transactionId);
+        File metaBackup = new File(storageDir, metaTarget.getName() + ".bak-" + transactionId);
+        File metaTemp = new File(storageDir, metaTarget.getName() + ".tmp-" + transactionId);
+
+        JSONObject metadata = new JSONObject();
+        metadata.put("name", u.name);
+        metadata.put("mimeType", u.mime);
+        metadata.put("size", u.expected);
+        metadata.put("updatedAt", System.currentTimeMillis());
+
+        boolean hadData = target.exists();
+        boolean hadMeta = metaTarget.exists();
+        boolean dataBackedUp = false;
+        boolean metaBackedUp = false;
+        boolean newDataInstalled = false;
+        boolean newMetaInstalled = false;
+        try {
+            try (FileOutputStream stream = new FileOutputStream(metaTemp)) {
+                stream.write(metadata.toString().getBytes(StandardCharsets.UTF_8));
+                stream.flush();
+                stream.getFD().sync();
+            }
+
+            if (hadData) {
+                if (!target.renameTo(dataBackup)) throw new IOException("Could not preserve previous file");
+                dataBackedUp = true;
+            }
+            if (hadMeta) {
+                if (!metaTarget.renameTo(metaBackup)) throw new IOException("Could not preserve previous file metadata");
+                metaBackedUp = true;
+            }
+            if (!u.temp.renameTo(target)) throw new IOException("Could not install new file");
+            newDataInstalled = true;
+            if (!metaTemp.renameTo(metaTarget)) throw new IOException("Could not install new file metadata");
+            newMetaInstalled = true;
+        } catch (Exception commitError) {
+            if (newMetaInstalled && metaTarget.exists() && !metaTarget.delete()) {
+                Log.e(TAG, "Could not remove uncommitted metadata during rollback");
+            }
+            if (newDataInstalled && target.exists() && !target.delete()) {
+                Log.e(TAG, "Could not remove uncommitted file during rollback");
+            }
+            boolean restored = true;
+            if (dataBackedUp && dataBackup.exists() && !dataBackup.renameTo(target)) restored = false;
+            if (metaBackedUp && metaBackup.exists() && !metaBackup.renameTo(metaTarget)) restored = false;
+            if (!restored) {
+                throw new IOException("Replacement failed and previous-file rollback needs recovery", commitError);
+            }
+            throw commitError;
+        } finally {
+            if (metaTemp.exists()) metaTemp.delete();
+            if (u.temp.exists()) u.temp.delete();
+        }
+
+        if (dataBackup.exists() && !dataBackup.delete()) Log.w(TAG, "Could not remove committed file backup");
+        if (metaBackup.exists() && !metaBackup.delete()) Log.w(TAG, "Could not remove committed metadata backup");
+
+        JSONObject result = new JSONObject();
+        result.put("name", u.name);
+        result.put("mimeType", u.mime);
+        result.put("size", u.expected);
+        return result;
     }
     private JSONObject saveAbort(JSONObject r) throws Exception {
         Upload u=uploads.remove(r.optString("uploadId","")); if(u!=null){try{u.stream.close();}finally{u.temp.delete();}}
