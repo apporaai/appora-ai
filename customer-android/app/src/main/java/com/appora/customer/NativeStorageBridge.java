@@ -17,6 +17,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.util.HashMap;
 import java.util.Map;
@@ -235,6 +236,26 @@ final class NativeStorageBridge {
         JSONObject result = new JSONObject();
         result.put("files", files);
         return result;
+    }
+
+    String mimeTypeForExport(String rawName) throws Exception {
+        String name = safeName(rawName);
+        File file = dataFile(name);
+        if (!file.isFile()) throw new IOException("File not found");
+        return readMetadata(name).optString("mimeType", "application/octet-stream");
+    }
+
+    void copyTo(String rawName, OutputStream output) throws Exception {
+        String name = safeName(rawName);
+        File file = dataFile(name);
+        if (!file.isFile()) throw new IOException("File not found");
+        if (file.length() > MAX_FILE_BYTES) throw new IOException("Stored file exceeds 1 GB");
+        try (FileInputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.flush();
+        }
     }
 
     private JSONObject delete(JSONObject request) throws Exception {
