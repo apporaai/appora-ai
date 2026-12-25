@@ -67,7 +67,7 @@
 
   const api = {
     mode: "native-private",
-    get available() { return Boolean(bridge || window.apporaNativeStorage); },
+    get available() { return Boolean(bridge); },
     async save(file) {
       if (!(file instanceof Blob)) throw new Error("save() expects a File or Blob.");
       if (file.size < 1 || file.size > MAX) throw new Error("File size must be between 1 byte and 1 GB.");
