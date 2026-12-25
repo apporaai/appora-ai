@@ -76,3 +76,11 @@ jobs:
           gradle --no-daemon assembleDebug -PAPP_PACKAGE="$APP_PACKAGE" -PAPP_VERSION_CODE="$APP_VERSION_CODE" -PAPP_VERSION_NAME="$APP_VERSION_NAME"
           test -s app/build/outputs/apk/debug/app-debug.apk
           echo "Native Storage APK compile validation passed."
+
+      - name: Upload test APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: appora-native-storage-debug-apk
+          path: customer-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
