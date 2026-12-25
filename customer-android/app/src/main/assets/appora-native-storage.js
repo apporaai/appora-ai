@@ -8,10 +8,14 @@
   let bridgeWaitPromise = null;
 
   function attachBridge(candidate) {
-    if (!candidate || typeof candidate.postMessage !== "function") return false;
+    if (!candidate || typeof candidate.postMessage !== "function" ||
+        typeof candidate.addEventListener !== "function") return false;
     if (bridge === candidate) return true;
     bridge = candidate;
-    bridge.onmessage = (event) => {
+    // AndroidX WebViewCompat.addWebMessageListener exposes message events via
+    // addEventListener("message", ...); it is not a WebViewJavascriptBridge
+    // object with a guaranteed onmessage property.
+    bridge.addEventListener("message", (event) => {
       let response;
       try { response = JSON.parse(event.data); } catch (_) { return; }
       const item = pending.get(response.requestId);
@@ -20,7 +24,7 @@
       pending.delete(response.requestId);
       if (response.ok) item.resolve(response.result);
       else item.reject(new Error(response.error || "Native storage failed."));
-    };
+    });
     window.APPORA_NATIVE_FILES_STATUS = "ready";
     window.dispatchEvent(new CustomEvent("appora:native-storage-ready"));
     console.info("APPORA Native Storage bridge ready (1 GB/file, chunked).");
