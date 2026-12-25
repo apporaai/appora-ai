@@ -49,6 +49,8 @@ jobs:
           grep -F 'file.size > 1024 * 1024 * 1024' app.py
           grep -F 'case "saveChunk"' customer-android/app/src/main/java/com/appora/customer/NativeStorageBridge.java
           grep -F 'getPlayableUrl(name)' customer-android/app/src/main/assets/appora-native-storage.js
+          grep -F 'privateMediaBlobs' customer-android/app/src/main/assets/appora-native-storage.js
+          grep -F 'URL.createObjectURL = function' customer-android/app/src/main/assets/appora-native-storage.js
           grep -F 'Accept-Ranges' customer-android/app/src/main/java/com/appora/customer/NativeStorageBridge.java
           grep -F 'Content-Range' customer-android/app/src/main/java/com/appora/customer/NativeStorageBridge.java
           grep -F 'interceptPrivateFile' customer-android/app/src/main/java/com/appora/customer/MainActivity.java
