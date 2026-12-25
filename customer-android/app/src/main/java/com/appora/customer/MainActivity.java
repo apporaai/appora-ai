@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
                     Log.e("APPORA-FileChooser", "Could not open Android document picker", error);
                     fileChooserCallback.onReceiveValue(null);
                     fileChooserCallback = null;
-                    return false;
+                    return true;
                 }
             }
         });
