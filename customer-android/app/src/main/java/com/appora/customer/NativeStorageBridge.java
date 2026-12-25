@@ -119,14 +119,22 @@ final class NativeStorageBridge {
             stream.flush();
             stream.getFD().sync();
         }
-        if (target.exists() && !target.delete()) {
+        File backup = new File(storageDir, target.getName() + ".bak");
+        if (backup.exists() && !backup.delete()) {
             temp.delete();
-            throw new IOException("Could not replace existing file");
+            throw new IOException("Could not prepare safe file replacement");
+        }
+        boolean hadPrevious = target.exists();
+        if (hadPrevious && !target.renameTo(backup)) {
+            temp.delete();
+            throw new IOException("Could not preserve the previous file");
         }
         if (!temp.renameTo(target)) {
+            if (hadPrevious) backup.renameTo(target);
             temp.delete();
             throw new IOException("Could not commit file safely");
         }
+        if (backup.exists()) backup.delete();
 
         JSONObject metadata = new JSONObject();
         metadata.put("name", name);
@@ -152,7 +160,7 @@ final class NativeStorageBridge {
             int offset = 0;
             while (offset < bytes.length) {
                 int count = stream.read(bytes, offset, bytes.length - offset);
-                if (count < 0) throw new IOException("File read was incomplete");
+                if (count <= 0) throw new IOException("File read was incomplete");
                 offset += count;
             }
         }
@@ -227,11 +235,25 @@ final class NativeStorageBridge {
     }
 
     private void writeMetadata(String name, JSONObject metadata) throws Exception {
-        try (FileOutputStream stream = new FileOutputStream(metadataFile(name))) {
+        File target = metadataFile(name);
+        File temp = new File(storageDir, target.getName() + ".tmp");
+        try (FileOutputStream stream = new FileOutputStream(temp)) {
             stream.write(metadata.toString().getBytes(StandardCharsets.UTF_8));
             stream.flush();
             stream.getFD().sync();
         }
+        if (target.exists() && !target.delete()) {
+            temp.delete();
+            throw new IOException("Could not replace file metadata");
+        }
+        if (!temp.renameTo(target)) {
+            temp.delete();
+            throw new IOException("Could not commit file metadata safely");
+        }
+    }
+
+    void close() {
+        io.shutdown();
     }
 
     private JSONObject readMetadata(String name) throws Exception {
