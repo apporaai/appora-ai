@@ -42,6 +42,12 @@ jobs:
 
       - name: Check Native Storage JavaScript syntax
         run: node --check customer-android/app/src/main/assets/appora-native-storage.js
+      - name: Verify 1 GB per-file limits and chunked Android bridge
+        run: |
+          grep -F 'MAX_FILE_BYTES = 1024L * 1024L * 1024L' customer-android/app/src/main/java/com/appora/customer/NativeStorageBridge.java
+          grep -F 'const MAX=1024*1024*1024' customer-android/app/src/main/assets/appora-native-storage.js
+          grep -F 'file.size > 1024 * 1024 * 1024' app.py
+          grep -F 'case "saveChunk"' customer-android/app/src/main/java/com/appora/customer/NativeStorageBridge.java
 
       - name: Set up Java
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
