@@ -8,6 +8,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewAssetLoader.AssetsPathHandler;
 
@@ -32,12 +37,14 @@ public class MainActivity extends Activity {
         webView.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         webView.setWebChromeClient(new WebChromeClient());
 
-        try {
-            // Only the packaged appassets origin receives the narrowly scoped bridge.
-            nativeStorageBridge = new NativeStorageBridge(webView, getFilesDir());
-        } catch (Exception error) {
-            // Fail closed: the app still opens, but native file storage is unavailable.
-            Log.e("APPORA-NativeStorage", "Secure native storage bridge unavailable", error);
+        if (isNativeStorageEnabled()) {
+            try {
+                // Native storage is enabled only for HTML carrying the explicit opt-in marker.
+                nativeStorageBridge = new NativeStorageBridge(webView, getFilesDir());
+            } catch (Exception error) {
+                // Fail closed: the app still opens, but native file storage is unavailable.
+                Log.e("APPORA-NativeStorage", "Secure native storage bridge unavailable", error);
+            }
         }
 
         webView.setWebViewClient(new WebViewClient() {
@@ -52,6 +59,21 @@ public class MainActivity extends Activity {
         } else {
             webView.restoreState(savedInstanceState);
         }
+    }
+
+
+    private boolean isNativeStorageEnabled() {
+        final String marker = "<meta name=\"appora-storage-mode\" content=\"native-private\">";
+        try (InputStream input = getAssets().open("index.html");
+             BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.contains(marker)) return true;
+            }
+        } catch (Exception error) {
+            Log.w("APPORA-NativeStorage", "Could not read Native Storage opt-in marker", error);
+        }
+        return false;
     }
 
     @Override
