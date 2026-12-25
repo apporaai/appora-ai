@@ -60,19 +60,20 @@
     await refreshList();
     return {message:'File saved in app-private storage.', ...result};
   }));
-  document.getElementById('read').addEventListener('click', () => run(async () => {
-    if (!api() || !api().available) throw new Error('Native bridge is not available in this APK.');
-    const name = nameInput.value.trim();
-    if (!name) throw new Error('Enter the exact saved file name.');
-    const blob = await api().read(name);
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = name; link.textContent = 'Tap here to export the read file';
-    status.textContent = 'Read successful: ' + name + '\\nSize: ' + blob.size + ' bytes\\nType: ' + blob.type + '\\n';
-    status.appendChild(document.createElement('br')); status.appendChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    return 'Read successful';
-  }));
+  document.getElementById('read').addEventListener('click', async () => {
+    try {
+      if (!api() || !api().available) throw new Error('Native bridge is not available in this APK.');
+      const name = nameInput.value.trim();
+      if (!name) throw new Error('Enter the exact saved file name.');
+      const blob = await api().read(name);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = name; link.textContent = 'Tap here to export the read file';
+      show('Read successful: ' + name + '\\nSize: ' + blob.size + ' bytes\\nType: ' + blob.type);
+      status.appendChild(document.createElement('br')); status.appendChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) { show('ERROR: ' + (e && e.message ? e.message : e)); }
+  });
   document.getElementById('delete').addEventListener('click', () => run(async () => {
     if (!api() || !api().available) throw new Error('Native bridge is not available in this APK.');
     const name = nameInput.value.trim();
