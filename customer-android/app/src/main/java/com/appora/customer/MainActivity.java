@@ -82,6 +82,10 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (nativeStorageBridge != null) {
+                    WebResourceResponse privateFile = nativeStorageBridge.interceptPrivateFile(request.getUrl(), request.getRequestHeaders());
+                    if (privateFile != null) return privateFile;
+                }
                 return assetLoader.shouldInterceptRequest(request.getUrl());
             }
         });
