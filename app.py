@@ -1381,11 +1381,11 @@ def inject_appora_cloud_support(html, appora_app_id, app_name="Your App"):
 
   // Defense in depth: reject file payloads before they can enter cloud-synced records.
   function containsInlineFilePayload(value, seen = new Set()) {
-    if (value instanceof Blob) return true;
+    if (value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return true;
     if (typeof value === "string") {
       if (/^data:(image|video|audio|application)\//i.test(value.trim())) return true;
       const compact = value.replace(/\s/g, "");
-      if (compact.length >= 16384 && compact.length % 4 === 0 && /^[A-Za-z0-9+/]+=*$/.test(compact)) return true;
+      if (compact.length >= 4096 && compact.length % 4 === 0 && /^[A-Za-z0-9+/]+=*$/.test(compact)) return true;
       return false;
     }
     if (!value || typeof value !== "object" || seen.has(value)) return false;
