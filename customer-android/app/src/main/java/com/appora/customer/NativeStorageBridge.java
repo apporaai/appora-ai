@@ -4,6 +4,9 @@ import android.net.Uri;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.WebView;
+import android.webkit.WebResourceResponse;
+import java.io.FilterInputStream;
+import java.io.InputStream;
 
 import androidx.annotation.NonNull;
 import androidx.webkit.WebViewCompat;
@@ -274,6 +277,105 @@ final class NativeStorageBridge {
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             output.flush();
         }
+    }
+
+
+    /**
+     * Serves a private file through the app's same-origin WebView asset domain.
+     * Supports HTTP byte ranges so HTML5 video can seek without loading a whole file.
+     * Returns null for URLs outside this handler's private-file route.
+     */
+    WebResourceResponse interceptPrivateFile(Uri uri, Map<String, String> requestHeaders) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())
+                || !"appassets.androidplatform.net".equalsIgnoreCase(uri.getHost())
+                || uri.getPort() != -1
+                || uri.getPath() == null
+                || !uri.getPath().startsWith("/native-private/")) return null;
+        try {
+            String rawName = uri.getLastPathSegment();
+            String name = safeName(rawName);
+            File file = dataFile(name);
+            if (!file.isFile()) return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
+                    java.util.Collections.singletonMap("Cache-Control", "no-store"),
+                    new java.io.ByteArrayInputStream(new byte[0]));
+
+            long size = file.length();
+            if (size < 0 || size > MAX_FILE_BYTES) throw new IOException("Stored file size is invalid");
+            String mime = readMetadata(name).optString("mimeType", "application/octet-stream");
+            long start = 0;
+            long end = Math.max(0, size - 1);
+            boolean partial = false;
+            String range = null;
+            if (requestHeaders != null) {
+                for (Map.Entry<String, String> entry : requestHeaders.entrySet()) {
+                    if ("Range".equalsIgnoreCase(entry.getKey())) { range = entry.getValue(); break; }
+                }
+            }
+            if (range != null && size > 0) {
+                java.util.regex.Matcher matcher = Pattern.compile("bytes=(\\d*)-(\\d*)").matcher(range.trim());
+                if (!matcher.matches() || (matcher.group(1).isEmpty() && matcher.group(2).isEmpty())) {
+                    return rangeNotSatisfiable(size);
+                }
+                if (matcher.group(1).isEmpty()) {
+                    long suffix = Long.parseLong(matcher.group(2));
+                    if (suffix <= 0) return rangeNotSatisfiable(size);
+                    start = Math.max(0, size - suffix);
+                } else {
+                    start = Long.parseLong(matcher.group(1));
+                    if (!matcher.group(2).isEmpty()) end = Math.min(end, Long.parseLong(matcher.group(2)));
+                }
+                if (start >= size || end < start) return rangeNotSatisfiable(size);
+                partial = true;
+            }
+            long remaining = size == 0 ? 0 : end - start + 1;
+            FileInputStream input = new FileInputStream(file);
+            long skipped = 0;
+            while (skipped < start) {
+                long count = input.skip(start - skipped);
+                if (count <= 0) {
+                    if (input.read() == -1) throw new IOException("Could not seek to requested video range");
+                    count = 1;
+                }
+                skipped += count;
+            }
+            final long responseBytes = remaining;
+            InputStream bounded = new FilterInputStream(input) {
+                long left = responseBytes;
+                @Override public int read() throws IOException {
+                    if (left <= 0) return -1;
+                    int value = super.read();
+                    if (value != -1) left--;
+                    return value;
+                }
+                @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+                    if (left <= 0) return -1;
+                    int count = super.read(buffer, offset, (int)Math.min((long)length, left));
+                    if (count > 0) left -= count;
+                    return count;
+                }
+            };
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Accept-Ranges", "bytes");
+            headers.put("Content-Length", String.valueOf(remaining));
+            headers.put("Cache-Control", "private, no-store");
+            if (partial) headers.put("Content-Range", "bytes " + start + "-" + end + "/" + size);
+            return new WebResourceResponse(mime, null, partial ? 206 : 200,
+                    partial ? "Partial Content" : "OK", headers, bounded);
+        } catch (Exception error) {
+            Log.w(TAG, "Private media stream request failed", error);
+            return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
+                    java.util.Collections.singletonMap("Cache-Control", "no-store"),
+                    new java.io.ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    private WebResourceResponse rangeNotSatisfiable(long size) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Content-Range", "bytes */" + size);
+        headers.put("Accept-Ranges", "bytes");
+        headers.put("Cache-Control", "no-store");
+        return new WebResourceResponse("text/plain", "UTF-8", 416, "Range Not Satisfiable",
+                headers, new java.io.ByteArrayInputStream(new byte[0]));
     }
 
     private JSONObject delete(JSONObject request) throws Exception {
