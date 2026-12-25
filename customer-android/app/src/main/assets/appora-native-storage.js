@@ -30,14 +30,23 @@
         return await request("saveFinish",{uploadId:s.uploadId});
       }catch(e){try{await request("saveAbort",{uploadId:s.uploadId});}catch(_){}throw e;}
     },
-    async read(name){
-      const info=await request("readInfo",{name:String(name)}),chunk=Math.min(info.chunkBytes||262144,262144),parts=[];
+    async readStream(name,onChunk){
+      if(typeof onChunk!=="function")throw new Error("readStream() expects an onChunk callback.");
+      const info=await request("readInfo",{name:String(name)}),chunk=Math.min(info.chunkBytes||262144,262144);
       for(let offset=0;offset<info.size;offset+=chunk){
         const len=Math.min(chunk,info.size-offset),r=await request("readChunk",{name:String(name),offset,length:len});
-        const bin=atob(r.data),b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);parts.push(b);
+        const bin=atob(r.data),bytes=new Uint8Array(bin.length);
+        for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+        await onChunk(bytes,offset,info);
       }
-      return new Blob(parts,{type:info.mimeType||"application/octet-stream"});
+      return {name:info.name,size:info.size,mimeType:info.mimeType||"application/octet-stream"};
     },
+    async read(name){
+      const parts=[];
+      const info=await api.readStream(name,bytes=>{parts.push(bytes);});
+      return new Blob(parts,{type:info.mimeType});
+    },
+    async export(name){return request("export",{name:String(name)});},
     async list(){const r=await request("list");return r.files||[];},
     async delete(name){return request("delete",{name:String(name)});}
   };
