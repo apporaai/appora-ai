@@ -985,12 +985,12 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
       const planPicker = document.getElementById("appora-plan-picker");
       const planSelect = document.getElementById("appora-plan-select");
       const customerEmail = {encoded["email"]}, accessToken = {encoded["token"]};
-      if (changePlanButton && planPicker && planSelect) {
-        changePlanButton.addEventListener("click", () => {
+      if (changePlanButton && planPicker && planSelect) {{
+        changePlanButton.addEventListener("click", () => {{
           planPicker.hidden = !planPicker.hidden;
           changePlanButton.textContent = planPicker.hidden ? "Change plan" : "Close plan selection";
-        });
-        planSelect.addEventListener("change", () => {
+        }});
+        planSelect.addEventListener("change", () => {{
           const chosen = planOptions[planSelect.value];
           if (!chosen) return;
           productCode = planSelect.value;
@@ -998,8 +998,8 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
           selectedProduct.textContent = chosen.name + " — " + chosen.price;
           planPicker.hidden = true;
           changePlanButton.textContent = "Change plan";
-        });
-      }
+        }});
+      }}
       const supabaseUrl = {encoded["url"]}, publishableKey = {encoded["key"]};
       const button = document.getElementById("appora-customer-pay");
       const status = document.getElementById("appora-customer-payment-status");
