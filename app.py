@@ -911,6 +911,18 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
         "yearly_business": "Yearly Business — 12,500 credits",
     }
     product_name = product_names[product_code]
+    product_prices = {
+        "topup_99": "₹99",
+        "topup_199": "₹199",
+        "topup_299": "₹299",
+        "monthly_basic": "₹499 / month",
+        "monthly_pro": "₹999 / month",
+        "monthly_business": "₹1,999 / month",
+        "yearly_basic": "₹999 / year",
+        "yearly_pro": "₹1,999 / year",
+        "yearly_business": "₹4,999 / year",
+    }
+    product_display = f"{product_name} — {product_prices[product_code]}"
     values = {
         "product": product_code, "name": product_name,
         "email": customer_email or "", "token": access_token,
@@ -928,7 +940,7 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
         </div>
         <div style="background:white;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:20px">
           <div style="font-size:13px;color:#64748b;margin-bottom:7px">Selected plan / top-up</div>
-          <div style="font-size:19px;font-weight:700;color:#0f172a">{product_name}</div>
+          <div style="font-size:19px;font-weight:700;color:#0f172a">{product_display}</div>
           <div style="font-size:13px;color:#64748b;margin-top:8px">UPI, Google Pay, PhonePe, Paytm, cards and other methods appear according to Razorpay availability for this transaction.</div>
         </div>
         <button id="appora-customer-pay" style="background:#2563eb;color:white;border:0;border-radius:10px;padding:16px 22px;font-size:16px;font-weight:700;width:100%;cursor:pointer">
