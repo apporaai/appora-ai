@@ -930,28 +930,36 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
             "yearly_basic", "yearly_pro", "yearly_business",
         )
     }
+    topup_products = {
+        "topup_99": {"name": product_names["topup_99"], "price": product_prices["topup_99"]},
+        "topup_199": {"name": product_names["topup_199"], "price": product_prices["topup_199"]},
+        "topup_299": {"name": product_names["topup_299"], "price": product_prices["topup_299"]},
+    }
+    is_subscription = product_code in subscription_products
+    available_checkout_products = subscription_products if is_subscription else topup_products
+    selector_action_label = "Change plan" if is_subscription else "Change top-up"
+    selector_prompt = "Choose another plan" if is_subscription else "Choose another top-up"
     plan_options_html = "".join(
         f'<option value="{code}" {"selected" if code == product_code else ""}>{details["name"]} — {details["price"]}</option>'
-        for code, details in subscription_products.items()
+        for code, details in available_checkout_products.items()
     )
-    plan_selector_html = ""
-    if product_code in subscription_products:
-        plan_selector_html = f"""
-          <div style="margin-top:14px">
-            <button type="button" id="appora-change-plan" style="background:white;color:#2563eb;border:1px solid #bfdbfe;border-radius:8px;padding:9px 13px;font-size:13px;font-weight:700;cursor:pointer">Change plan</button>
-            <div id="appora-plan-picker" hidden style="margin-top:12px">
-              <label for="appora-plan-select" style="display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:7px">Choose another plan</label>
-              <select id="appora-plan-select" style="box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;background:white;color:#0f172a;font-size:15px">{plan_options_html}</select>
-              <p style="font-size:12px;color:#64748b;margin:7px 0 0">Credits and price update automatically when you select a plan.</p>
-            </div>
-          </div>
-        """
+    plan_selector_html = f"""
+      <div style="margin-top:14px">
+        <button type="button" id="appora-change-plan" style="background:white;color:#2563eb;border:1px solid #bfdbfe;border-radius:8px;padding:9px 13px;font-size:13px;font-weight:700;cursor:pointer">{selector_action_label}</button>
+        <div id="appora-plan-picker" hidden style="margin-top:12px">
+          <label for="appora-plan-select" style="display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:7px">{selector_prompt}</label>
+          <select id="appora-plan-select" style="box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;background:white;color:#0f172a;font-size:15px">{plan_options_html}</select>
+          <p style="font-size:12px;color:#64748b;margin:7px 0 0">Credits and price update automatically when you select an option.</p>
+        </div>
+      </div>
+    """
     values = {
         "product": product_code, "name": product_name,
         "email": customer_email or "", "token": access_token,
         "url": st.secrets["SUPABASE_URL"].rstrip("/"),
         "key": st.secrets["SUPABASE_PUBLISHABLE_KEY"],
-        "plans": subscription_products,
+        "plans": available_checkout_products,
+        "selector_label": selector_action_label,
     }
     encoded = {key: json.dumps(value).replace("</", "<\\/") for key, value in values.items()}
     html = f"""
@@ -980,6 +988,7 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
     (() => {{
       let productCode = {encoded["product"]}, productName = {encoded["name"]};
       const planOptions = {encoded["plans"]};
+      const selectorLabel = {encoded["selector_label"]};
       const selectedProduct = document.getElementById("appora-selected-product");
       const changePlanButton = document.getElementById("appora-change-plan");
       const planPicker = document.getElementById("appora-plan-picker");
@@ -988,7 +997,7 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
       if (changePlanButton && planPicker && planSelect) {{
         changePlanButton.addEventListener("click", () => {{
           planPicker.hidden = !planPicker.hidden;
-          changePlanButton.textContent = planPicker.hidden ? "Change plan" : "Close plan selection";
+          changePlanButton.textContent = planPicker.hidden ? selectorLabel : "Close selection";
         }});
         planSelect.addEventListener("change", () => {{
           const chosen = planOptions[planSelect.value];
@@ -997,7 +1006,7 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
           productName = chosen.name;
           selectedProduct.textContent = chosen.name + " — " + chosen.price;
           planPicker.hidden = true;
-          changePlanButton.textContent = "Change plan";
+          changePlanButton.textContent = selectorLabel;
         }});
       }}
       const supabaseUrl = {encoded["url"]}, publishableKey = {encoded["key"]};
@@ -2854,27 +2863,13 @@ else:
     st.markdown('<div id="appora-credit-topups"></div>', unsafe_allow_html=True)
     with st.container(border=True):
         st.markdown("### ⚡ Credit Top-ups")
-        st.caption("Sirf extra Credits chahiye? Yahan se top-up pack select karein.")
-        topup_products = {
-            "₹99 Top-up — 200 Credits": "topup_99",
-            "₹199 Top-up — 400 Credits": "topup_199",
-            "₹299 Top-up — 650 Credits": "topup_299",
-        }
-        pack_col, pay_col = st.columns([1, 1.35], gap="large")
-        with pack_col:
-            selected_topup_label = st.selectbox(
-                "1. Choose your Credit top-up",
-                list(topup_products.keys()),
-                key="appora_customer_topup_product",
-            )
-        with pay_col:
-            st.markdown("**2. Continue to secure payment**")
-            st.caption("Payment Razorpay ke secure checkout par process hogi.")
-            render_customer_razorpay_checkout(
-                topup_products[selected_topup_label],
-                st.session_state.access_token,
-                current_user_email,
-            )
+        st.caption("Sirf extra Credits chahiye? Checkout ke andar Change top-up se pack select karein.")
+        st.caption("Payment Razorpay ke secure checkout par process hogi.")
+        render_customer_razorpay_checkout(
+            "topup_99",
+            st.session_state.access_token,
+            current_user_email,
+        )
 
     st.divider()
 
