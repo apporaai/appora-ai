@@ -2759,55 +2759,68 @@ else:
     if st.button("Refresh billing and app access", key="appora_refresh_billing"):
         st.rerun()
 
-    # Prominent shortcuts take customers directly to the relevant purchase section.
+    # Recharge panel UI refresh only: product IDs, labels, prices, credits,
+    # order creation, payment verification, and fulfillment remain unchanged.
     st.markdown("""
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 18px">
-      <a href="#appora-subscription-plans" style="flex:1;min-width:190px;text-align:center;text-decoration:none;background:#2563eb;color:white;padding:14px 12px;border-radius:10px;font-weight:700">📅 Buy / Renew Subscription</a>
-      <a href="#appora-credit-topups" style="flex:1;min-width:190px;text-align:center;text-decoration:none;background:#0f766e;color:white;padding:14px 12px;border-radius:10px;font-weight:700">⚡ Recharge Credits</a>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 20px">
+      <a href="#appora-subscription-plans" style="flex:1;min-width:220px;text-align:center;text-decoration:none;background:#1d4ed8;color:white;padding:16px 14px;border-radius:12px;font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.12)">📅 Buy / Renew Subscription</a>
+      <a href="#appora-credit-topups" style="flex:1;min-width:220px;text-align:center;text-decoration:none;background:#0f766e;color:white;padding:16px 14px;border-radius:12px;font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.12)">⚡ Recharge Credits</a>
     </div>
     """, unsafe_allow_html=True)
 
     st.markdown('<div id="appora-subscription-plans"></div>', unsafe_allow_html=True)
-    st.markdown("### 📅 Subscription Plans")
-    subscription_products = {
-        "Monthly Basic — ₹499 / 1,000 Credits": "monthly_basic",
-        "Monthly Pro — ₹999 / 2,200 Credits": "monthly_pro",
-        "Monthly Business — ₹1,999 / 5,000 Credits": "monthly_business",
-        "Yearly Basic — ₹999 / 2,000 Credits": "yearly_basic",
-        "Yearly Pro — ₹1,999 / 4,500 Credits": "yearly_pro",
-        "Yearly Business — ₹4,999 / 12,500 Credits": "yearly_business",
-    }
-    selected_subscription_label = st.selectbox(
-        "Choose a subscription plan",
-        list(subscription_products.keys()),
-        key="appora_customer_subscription_product",
-    )
-    render_customer_razorpay_checkout(
-        subscription_products[selected_subscription_label],
-        st.session_state.access_token,
-        current_user_email,
-    )
+    with st.container(border=True):
+        st.markdown("### 📅 Subscription Plans")
+        st.caption("Apna plan select karein. Payment se pehle selected plan aur amount ek baar check kar lein.")
+        subscription_products = {
+            "Monthly Basic — ₹499 / 1,000 Credits": "monthly_basic",
+            "Monthly Pro — ₹999 / 2,200 Credits": "monthly_pro",
+            "Monthly Business — ₹1,999 / 5,000 Credits": "monthly_business",
+            "Yearly Basic — ₹999 / 2,000 Credits": "yearly_basic",
+            "Yearly Pro — ₹1,999 / 4,500 Credits": "yearly_pro",
+            "Yearly Business — ₹4,999 / 12,500 Credits": "yearly_business",
+        }
+        plan_col, pay_col = st.columns([1, 1.35], gap="large")
+        with plan_col:
+            selected_subscription_label = st.selectbox(
+                "1. Choose your subscription",
+                list(subscription_products.keys()),
+                key="appora_customer_subscription_product",
+            )
+        with pay_col:
+            st.markdown("**2. Continue to secure payment**")
+            st.caption("UPI, Google Pay, PhonePe, Paytm, cards aur available payment methods Razorpay par dikhenge.")
+            render_customer_razorpay_checkout(
+                subscription_products[selected_subscription_label],
+                st.session_state.access_token,
+                current_user_email,
+            )
 
-    st.divider()
     st.markdown('<div id="appora-credit-topups"></div>', unsafe_allow_html=True)
-    st.markdown("### ⚡ Credit Top-ups")
-    topup_products = {
-        "₹99 Top-up — 200 Credits": "topup_99",
-        "₹199 Top-up — 400 Credits": "topup_199",
-        "₹299 Top-up — 650 Credits": "topup_299",
-    }
-    selected_topup_label = st.selectbox(
-        "Choose a Credit top-up pack",
-        list(topup_products.keys()),
-        key="appora_customer_topup_product",
-    )
-    render_customer_razorpay_checkout(
-        topup_products[selected_topup_label],
-        st.session_state.access_token,
-        current_user_email,
-    )
+    with st.container(border=True):
+        st.markdown("### ⚡ Credit Top-ups")
+        st.caption("Sirf extra Credits chahiye? Yahan se top-up pack select karein.")
+        topup_products = {
+            "₹99 Top-up — 200 Credits": "topup_99",
+            "₹199 Top-up — 400 Credits": "topup_199",
+            "₹299 Top-up — 650 Credits": "topup_299",
+        }
+        pack_col, pay_col = st.columns([1, 1.35], gap="large")
+        with pack_col:
+            selected_topup_label = st.selectbox(
+                "1. Choose your Credit top-up",
+                list(topup_products.keys()),
+                key="appora_customer_topup_product",
+            )
+        with pay_col:
+            st.markdown("**2. Continue to secure payment**")
+            st.caption("Payment Razorpay ke secure checkout par process hogi.")
+            render_customer_razorpay_checkout(
+                topup_products[selected_topup_label],
+                st.session_state.access_token,
+                current_user_email,
+            )
 
-    st.divider()
     st.divider()
 
     st.markdown("### 🛠️ Create Your App")
