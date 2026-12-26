@@ -923,11 +923,35 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
         "yearly_business": "₹4,999 / year",
     }
     product_display = f"{product_name} — {product_prices[product_code]}"
+    subscription_products = {
+        code: {"name": product_names[code], "price": product_prices[code]}
+        for code in (
+            "monthly_basic", "monthly_pro", "monthly_business",
+            "yearly_basic", "yearly_pro", "yearly_business",
+        )
+    }
+    plan_options_html = "".join(
+        f'<option value="{code}" {"selected" if code == product_code else ""}>{details["name"]} — {details["price"]}</option>'
+        for code, details in subscription_products.items()
+    )
+    plan_selector_html = ""
+    if product_code in subscription_products:
+        plan_selector_html = f"""
+          <div style="margin-top:14px">
+            <button type="button" id="appora-change-plan" style="background:white;color:#2563eb;border:1px solid #bfdbfe;border-radius:8px;padding:9px 13px;font-size:13px;font-weight:700;cursor:pointer">Change plan</button>
+            <div id="appora-plan-picker" hidden style="margin-top:12px">
+              <label for="appora-plan-select" style="display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:7px">Choose another plan</label>
+              <select id="appora-plan-select" style="box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;background:white;color:#0f172a;font-size:15px">{plan_options_html}</select>
+              <p style="font-size:12px;color:#64748b;margin:7px 0 0">Credits and price update automatically when you select a plan.</p>
+            </div>
+          </div>
+        """
     values = {
         "product": product_code, "name": product_name,
         "email": customer_email or "", "token": access_token,
         "url": st.secrets["SUPABASE_URL"].rstrip("/"),
         "key": st.secrets["SUPABASE_PUBLISHABLE_KEY"],
+        "plans": subscription_products,
     }
     encoded = {key: json.dumps(value).replace("</", "<\\/") for key, value in values.items()}
     html = f"""
@@ -941,6 +965,7 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
         <div style="background:white;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:20px">
           <div style="font-size:13px;color:#64748b;margin-bottom:7px">Selected plan / top-up</div>
           <div id="appora-selected-product" style="font-size:19px;font-weight:700;color:#0f172a">{product_display}</div>
+          {plan_selector_html}
           <div style="font-size:13px;color:#64748b;margin-top:8px">UPI, Google Pay, PhonePe, Paytm, cards and other methods appear according to Razorpay availability for this transaction.</div>
         </div>
         <button id="appora-customer-pay" style="background:#2563eb;color:white;border:0;border-radius:10px;padding:16px 22px;font-size:16px;font-weight:700;width:100%;cursor:pointer">
@@ -954,7 +979,27 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
     <script>
     (() => {{
       let productCode = {encoded["product"]}, productName = {encoded["name"]};
+      const planOptions = {encoded["plans"]};
+      const selectedProduct = document.getElementById("appora-selected-product");
+      const changePlanButton = document.getElementById("appora-change-plan");
+      const planPicker = document.getElementById("appora-plan-picker");
+      const planSelect = document.getElementById("appora-plan-select");
       const customerEmail = {encoded["email"]}, accessToken = {encoded["token"]};
+      if (changePlanButton && planPicker && planSelect) {
+        changePlanButton.addEventListener("click", () => {
+          planPicker.hidden = !planPicker.hidden;
+          changePlanButton.textContent = planPicker.hidden ? "Change plan" : "Close plan selection";
+        });
+        planSelect.addEventListener("change", () => {
+          const chosen = planOptions[planSelect.value];
+          if (!chosen) return;
+          productCode = planSelect.value;
+          productName = chosen.name;
+          selectedProduct.textContent = chosen.name + " — " + chosen.price;
+          planPicker.hidden = true;
+          changePlanButton.textContent = "Change plan";
+        });
+      }
       const supabaseUrl = {encoded["url"]}, publishableKey = {encoded["key"]};
       const button = document.getElementById("appora-customer-pay");
       const status = document.getElementById("appora-customer-payment-status");
@@ -2792,18 +2837,16 @@ else:
             "Yearly Pro — ₹1,999 / 4,500 Credits": "yearly_pro",
             "Yearly Business — ₹4,999 / 12,500 Credits": "yearly_business",
         }
-        plan_col, pay_col = st.columns([1, 1.35], gap="large")
-        with plan_col:
-            selected_subscription_label = st.selectbox(
-                "1. Choose your subscription",
-                list(subscription_products.keys()),
-                key="appora_customer_subscription_product",
-            )
-        with pay_col:
-            st.markdown("**2. Continue to secure payment**")
-            st.caption("UPI, Google Pay, PhonePe, Paytm, cards aur available payment methods Razorpay par dikhenge.")
-            render_customer_razorpay_checkout(
-                subscription_products[selected_subscription_label],
+        selected_subscription_label = st.session_state.get(
+            "appora_customer_subscription_product",
+            next(iter(subscription_products)),
+        )
+        selected_subscription_code = subscription_products.get(
+            selected_subscription_label, next(iter(subscription_products.values()))
+        )
+        st.caption("Plan checkout ke andar Change plan se badal sakte hain.")
+        render_customer_razorpay_checkout(
+                selected_subscription_code,
                 st.session_state.access_token,
                 current_user_email,
             )
