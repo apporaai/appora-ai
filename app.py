@@ -840,11 +840,24 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
     }
     encoded = {key: json.dumps(value).replace("</", "<\\/") for key, value in values.items()}
     html = f"""
-    <div style="font-family:Arial,sans-serif;padding:10px;color:#172033">
-      <button id="appora-customer-pay" style="background:#2563eb;color:white;border:0;border-radius:8px;padding:13px 22px;font-weight:700;width:100%">
-        Pay Now — {product_name}
-      </button>
-      <p id="appora-customer-payment-status" role="status" aria-live="polite" style="margin-top:10px">Secure Razorpay checkout.</p>
+    <div style="box-sizing:border-box;width:100%;min-height:560px;padding:clamp(18px,4vw,36px);font-family:Arial,sans-serif;color:#172033;background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px">
+      <div style="max-width:760px;margin:0 auto">
+        <div style="text-align:center;margin:8px 0 28px">
+          <div style="font-size:13px;font-weight:700;letter-spacing:.08em;color:#2563eb;text-transform:uppercase">APPORA AI • Secure Checkout</div>
+          <h2 style="font-size:clamp(23px,4vw,32px);line-height:1.2;margin:12px 0 8px;color:#0f172a">Complete your payment</h2>
+          <p style="font-size:15px;line-height:1.5;color:#64748b;margin:0">Choose your preferred payment method on the secure Razorpay payment page.</p>
+        </div>
+        <div style="background:white;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:20px">
+          <div style="font-size:13px;color:#64748b;margin-bottom:7px">Selected plan / top-up</div>
+          <div style="font-size:19px;font-weight:700;color:#0f172a">{product_name}</div>
+          <div style="font-size:13px;color:#64748b;margin-top:8px">UPI, Google Pay, PhonePe, Paytm, cards and other methods appear according to Razorpay availability for this transaction.</div>
+        </div>
+        <button id="appora-customer-pay" style="background:#2563eb;color:white;border:0;border-radius:10px;padding:16px 22px;font-size:16px;font-weight:700;width:100%;cursor:pointer">
+          Continue to Secure Payment
+        </button>
+        <p id="appora-customer-payment-status" role="status" aria-live="polite" style="min-height:24px;text-align:center;margin:16px 0 0;color:#475569;font-size:14px">Your payment is processed securely by Razorpay.</p>
+        <div style="text-align:center;color:#94a3b8;font-size:12px;margin-top:22px">APPORA AI never stores your card or UPI PIN.</div>
+      </div>
     </div>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
     <script>
@@ -915,7 +928,7 @@ def render_customer_razorpay_checkout(product_code, access_token, customer_email
     }})();
     </script>
     """
-    components.html(html, height=125, scrolling=False)
+    components.html(html, height=620, scrolling=True)
 
 def render_verify_callback_diagnostic(access_token):
     """Exercise the browser-to-Edge-Function verification path without creating or paying an order."""
