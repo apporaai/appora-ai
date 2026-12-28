@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://apporaai.github.io/appora-ai/sitemap.xml
