@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>APPORA AI — Build Your Business App Without Coding</title>
+  <meta name="description" content="Create mobile-friendly business apps from simple instructions with APPORA AI. Build tools for shops, services, bookings, orders and more—without coding.">
+  <meta name="robots" content="index,follow">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="APPORA AI — Build Your Business App Without Coding">
+  <meta property="og:description" content="Turn your business idea into a mobile-friendly app with AI. No coding required.">
+  <meta property="og:site_name" content="APPORA AI">
+  <style>
+    :root{color-scheme:dark;--bg:#0b1220;--panel:#111c30;--line:#263650;--text:#f5f7fb;--muted:#b7c3d6;--blue:#76a9ff;--cyan:#75e0dc;--gold:#ffc76b}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 75% 0%,#1b3760 0,transparent 38%),var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+    a{color:inherit;text-decoration:none}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}
+    header{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff18}
+    .brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:20px;letter-spacing:.2px}.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#74a7ff,#65e0d7);display:grid;place-items:center;color:#081426;font-weight:900}
+    nav{display:flex;gap:26px;color:var(--muted);font-size:14px}nav a:hover{color:white}
+    .btn{display:inline-flex;align-items:center;justify-content:center;border-radius:12px;padding:13px 20px;background:linear-gradient(110deg,#79aaff,#70ded7);color:#071426;font-weight:800;box-shadow:0 8px 30px #5b9bff25}
+    .btn.secondary{background:#ffffff0b;color:var(--text);border:1px solid var(--line);box-shadow:none}
+    .hero{padding:88px 0 72px;display:grid;grid-template-columns:1.1fr .9fr;gap:52px;align-items:center}
+    .eyebrow{color:var(--cyan);font-weight:750;letter-spacing:1.5px;text-transform:uppercase;font-size:12px}
+    h1{font-size:clamp(42px,6vw,68px);line-height:1.06;letter-spacing:-2.5px;margin:16px 0 22px}
+    .gradient{background:linear-gradient(100deg,#8bb7ff,#79e1d8);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .lead{font-size:19px;color:var(--muted);max-width:610px;margin:0 0 30px}.actions{display:flex;gap:12px;flex-wrap:wrap}
+    .mock{background:linear-gradient(145deg,#172943,#101a2d);border:1px solid #ffffff20;border-radius:26px;padding:24px;box-shadow:0 28px 90px #0007;transform:rotate(1deg)}
+    .mocktop{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-bottom:20px}.mock h3{margin:0 0 8px;font-size:22px}
+    .prompt{background:#0a1322;border:1px solid var(--line);padding:16px;border-radius:14px;color:#d8e4f7;margin:16px 0}
+    .chips{display:flex;gap:8px;flex-wrap:wrap}.chip{font-size:12px;padding:7px 10px;border-radius:99px;background:#ffffff0d;border:1px solid #ffffff17;color:#dbe7f8}
+    .minirow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}.mini{padding:13px 8px;text-align:center;background:#ffffff08;border:1px solid #ffffff12;border-radius:13px;font-size:12px;color:var(--muted)}
+    section{padding:66px 0}.sectionhead{text-align:center;max-width:720px;margin:0 auto 34px}.sectionhead h2{font-size:clamp(28px,4vw,40px);line-height:1.15;margin:8px 0 12px}.sectionhead p{color:var(--muted);margin:0}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{background:linear-gradient(145deg,#14223a,#101a2c);border:1px solid var(--line);border-radius:18px;padding:22px}.ico{font-size:25px}.card h3{margin:12px 0 6px}.card p{margin:0;color:var(--muted);font-size:14px}
+    .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.step{border-top:2px solid #6f9fff;padding:18px 4px}.num{color:var(--cyan);font-weight:800;font-size:13px}.step h3{margin:7px 0}.step p{color:var(--muted);font-size:14px;margin:0}
+    .cta{background:linear-gradient(120deg,#172f50,#153b49);border:1px solid #ffffff20;border-radius:24px;padding:42px;text-align:center}.cta h2{font-size:clamp(28px,4vw,40px);margin:0 0 10px}.cta p{color:var(--muted);margin:0 auto 22px;max-width:620px}
+    footer{padding:28px 0 40px;border-top:1px solid #ffffff18;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+    @media(max-width:800px){nav{display:none}.hero{grid-template-columns:1fr;padding:60px 0 45px;gap:35px}.grid{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr}.mock{transform:none}}
+    @media(max-width:520px){.wrap{width:min(100% - 28px,1120px)}.grid,.steps{grid-template-columns:1fr}.cta{padding:30px 20px}header{height:66px}.brand{font-size:18px}.lead{font-size:17px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="#" aria-label="APPORA AI home"><span class="logo">A</span><span>APPORA AI</span></a>
+      <nav aria-label="Main navigation"><a href="#features">Features</a><a href="#how">How it works</a><a href="#who">Who it's for</a></nav>
+      <a class="btn" href="https://appora.streamlit.app/">Open APPORA</a>
+    </header>
+    <main>
+      <section class="hero">
+        <div>
+          <div class="eyebrow">AI app maker for everyday ideas</div>
+          <h1>Turn your idea into an app with <span class="gradient">AI.</span></h1>
+          <p class="lead">Create mobile-friendly apps for your shop, service or business using simple instructions. Start with an idea—not coding skills.</p>
+          <div class="actions"><a class="btn" href="https://appora.streamlit.app/">Create your app <span aria-hidden="true">→</span></a><a class="btn secondary" href="#how">See how it works</a></div>
+        </div>
+        <div class="mock" aria-label="Illustration of the APPORA app creation process">
+          <div class="mocktop"><span>APPORA AI STUDIO</span><span>● Ready to create</span></div>
+          <h3>What would you like to build?</h3>
+          <p style="color:#b7c3d6;margin:0">Describe your app in your own words.</p>
+          <div class="prompt">“Create a shop app to manage products, customer orders and bookings.”</div>
+          <div class="chips"><span class="chip">Shop management</span><span class="chip">Bookings</span><span class="chip">Orders</span></div>
+          <div class="minirow"><div class="mini">✦<br>Describe</div><div class="mini">⚙<br>Generate</div><div class="mini">↓<br>Download</div></div>
+        </div>
+      </section>
+      <section id="features">
+        <div class="sectionhead"><div class="eyebrow">What you can create</div><h2>Useful apps for real businesses</h2><p>Start from a simple description and shape an app around the way your business works.</p></div>
+        <div class="grid">
+          <article class="card"><div class="ico">🏪</div><h3>Shop & business apps</h3><p>Build app experiences for products, customers and everyday business workflows.</p></article>
+          <article class="card"><div class="ico">📦</div><h3>Orders & inventory</h3><p>Plan tools for order tracking, stock lists and product information.</p></article>
+          <article class="card"><div class="ico">📅</div><h3>Bookings & services</h3><p>Create booking and service-request experiences for local businesses.</p></article>
+          <article class="card"><div class="ico">🎨</div><h3>Your brand, your app</h3><p>Shape the look and content of an app around your business identity.</p></article>
+          <article class="card"><div class="ico">📱</div><h3>Mobile-friendly design</h3><p>Make app interfaces designed to work on phone screens.</p></article>
+          <article class="card"><div class="ico">⬇️</div><h3>Download options</h3><p>Download supported app outputs, including HTML and Android APK builds.</p></article>
+        </div>
+      </section>
+      <section id="how">
+        <div class="sectionhead"><div class="eyebrow">Simple process</div><h2>From idea to app in a few steps</h2><p>No need to start with code. Tell APPORA what you want to make.</p></div>
+        <div class="steps">
+          <div class="step"><div class="num">STEP 01</div><h3>Describe</h3><p>Write what your app should do in everyday language.</p></div>
+          <div class="step"><div class="num">STEP 02</div><h3>Generate</h3><p>Use AI to create an initial mobile-friendly app.</p></div>
+          <div class="step"><div class="num">STEP 03</div><h3>Improve</h3><p>Review the result and refine it to suit your needs.</p></div>
+          <div class="step"><div class="num">STEP 04</div><h3>Download</h3><p>Download supported outputs and share your app.</p></div>
+        </div>
+      </section>
+      <section id="who">
+        <div class="sectionhead"><div class="eyebrow">Made for makers</div><h2>For shopkeepers, service providers and creators</h2><p>Whether you're organising a small business or exploring a new idea, APPORA helps you get started with an app.</p></div>
+        <div class="grid">
+          <article class="card"><div class="ico">🛍️</div><h3>Shop owners</h3><p>Explore apps for products, customers, sales and orders.</p></article>
+          <article class="card"><div class="ico">🧰</div><h3>Service providers</h3><p>Explore apps for appointments, bookings and customer requests.</p></article>
+          <article class="card"><div class="ico">🚀</div><h3>Entrepreneurs</h3><p>Turn an app idea into a working starting point without coding from scratch.</p></article>
+        </div>
+      </section>
+      <section>
+        <div class="cta"><h2>Your app idea can start today.</h2><p>Open APPORA AI, describe what you want to build, and take the first step toward your own app.</p><a class="btn" href="https://appora.streamlit.app/">Get started with APPORA AI →</a></div>
+      </section>
+    </main>
+    <footer><span>© <span id="year">2026</span> APPORA AI. All rights reserved.</span><span>AI-powered app creation for everyone.</span></footer>
+  </div>
+</body>
+</html>
